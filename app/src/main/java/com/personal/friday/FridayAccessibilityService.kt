@@ -110,9 +110,9 @@ class FridayAccessibilityService : AccessibilityService() {
 
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
-                currentForegroundPackage = pkg
+                updateForegroundPackage(pkg)
                 Log.d(TAG, "Foreground app switched to: $pkg")
-                if (!isSupportedReelPackage(pkg)) {
+                if (!isSupportedReelPackage(pkg) && !isTransientSystemPackage(pkg)) {
                     // Left reel app: cancel any pending dwell timer and clear pending
                     reelDwellHandler.removeCallbacks(confirmReelRunnable)
                     pendingReelSignature = ""
@@ -123,7 +123,7 @@ class FridayAccessibilityService : AccessibilityService() {
                 com.personal.friday.detox.FridayDetoxManager.onForegroundPackageChanged(this, pkg)
             }
             AccessibilityEvent.TYPE_VIEW_FOCUSED -> {
-                currentForegroundPackage = pkg
+                updateForegroundPackage(pkg)
                 val source = event.source
                 if (source != null && (source.isEditable || isEditTextClass(source.className))) {
                     lastExternalFocusedNode = source
@@ -132,7 +132,7 @@ class FridayAccessibilityService : AccessibilityService() {
                 }
             }
             AccessibilityEvent.TYPE_VIEW_CLICKED -> {
-                currentForegroundPackage = pkg
+                updateForegroundPackage(pkg)
                 val source = event.source
                 if (source != null && (source.isEditable || isEditTextClass(source.className))) {
                     lastExternalFocusedNode = source
@@ -141,21 +141,39 @@ class FridayAccessibilityService : AccessibilityService() {
                 }
             }
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
-                currentForegroundPackage = pkg
+                updateForegroundPackage(pkg)
                 evaluateReelDwellCandidate(event, pkg)
             }
             AccessibilityEvent.TYPE_VIEW_SELECTED -> {
-                currentForegroundPackage = pkg
+                updateForegroundPackage(pkg)
                 evaluateReelDwellCandidate(event, pkg)
             }
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
-                currentForegroundPackage = pkg
+                updateForegroundPackage(pkg)
                 val now = System.currentTimeMillis()
                 if (now - lastContentChangeCheckTime >= 600L) {
                     lastContentChangeCheckTime = now
                     evaluateReelDwellCandidate(event, pkg)
                 }
             }
+        }
+    }
+
+    private fun isTransientSystemPackage(p: String): Boolean {
+        val lower = p.lowercase(Locale.ROOT).trim()
+        return lower.isBlank() ||
+                lower == "com.android.systemui" ||
+                lower == "android" ||
+                lower.contains("inputmethod") ||
+                lower.contains("keyboard") ||
+                lower.contains("ime") ||
+                lower.startsWith("com.personal.friday") ||
+                lower.contains("permissioncontroller")
+    }
+
+    private fun updateForegroundPackage(pkg: String) {
+        if (!isTransientSystemPackage(pkg)) {
+            currentForegroundPackage = pkg
         }
     }
 

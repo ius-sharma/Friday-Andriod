@@ -2,6 +2,7 @@ package com.personal.friday.detox
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -44,9 +45,10 @@ object FridayDetoxManager {
                 return
             }
 
-            // Verify Instagram is still the current active foreground app
+            // Verify if user genuinely switched to a real non-Instagram app or Home screen
             val currentPkg = FridayAccessibilityService.currentForegroundPackage ?: ""
-            if (!isTargetApp(currentPkg)) {
+            if (currentPkg.isNotBlank() && !isTargetApp(currentPkg) && !isIgnoredTransientPackage(currentPkg)) {
+                Log.i(TAG, "Heartbeat detected user left Instagram for $currentPkg. Pausing tracking.")
                 pauseTracking(context)
                 return
             }
@@ -55,7 +57,7 @@ object FridayDetoxManager {
             val sessionElapsed = (now - sessionStartTime).coerceAtLeast(0L)
             val totalAccumulated = getAccumulatedTime(context) + sessionElapsed
 
-            // 1. Check 9th minute warning
+            // 1. Check 9th minute warning whisper
             if (totalAccumulated >= WARNING_USAGE_MILLIS && totalAccumulated < MAX_USAGE_MILLIS && !hasFired9MinWarning) {
                 hasFired9MinWarning = true
                 Log.i(TAG, "⚠️ Detox 9-minute warning reached for Instagram ($totalAccumulated ms)")
@@ -79,6 +81,25 @@ object FridayDetoxManager {
         return lower == TARGET_PACKAGE || lower.contains("com.instagram.android")
     }
 
+    fun isIgnoredTransientPackage(pkg: String): Boolean {
+        val lower = pkg.lowercase(Locale.ROOT).trim()
+        return lower.isBlank() ||
+                lower == "com.android.systemui" ||
+                lower == "android" ||
+                lower.contains("inputmethod") ||
+                lower.contains("keyboard") ||
+                lower.contains("ime") ||
+                lower.startsWith("com.personal.friday") ||
+                lower.contains("permissioncontroller")
+    }
+
+    fun isLauncherPackage(pkg: String): Boolean {
+        val lower = pkg.lowercase(Locale.ROOT).trim()
+        return lower.contains("launcher") ||
+                lower.contains("home") ||
+                lower.contains("quickstep")
+    }
+
     fun isDetoxEnabled(context: Context): Boolean {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getBoolean(KEY_DETOX_ENABLED, true)
@@ -93,8 +114,16 @@ object FridayDetoxManager {
         }
     }
 
-    fun onForegroundPackageChanged(service: AccessibilityService, newPkg: String) {
-        val isInstagram = isTargetApp(newPkg)
+    fun onForegroundPackageChanged(service: Context, newPkg: String) {
+        val lower = newPkg.lowercase(Locale.ROOT).trim()
+
+        // 1. Completely ignore transient system overlays, keyboards, and Friday overlays
+        if (isIgnoredTransientPackage(lower)) {
+            Log.d(TAG, "Ignoring transient package: $lower (keeping current Detox state)")
+            return
+        }
+
+        val isInstagram = isTargetApp(lower)
         val isEnabled = isDetoxEnabled(service)
 
         if (!isEnabled) {
@@ -115,11 +144,12 @@ object FridayDetoxManager {
             // 2. Cooldown is inactive. Check if today is a fresh calendar day
             checkAndResetDailyAccumulated(service)
 
-            // 3. Start active 10-minute tracking
+            // 3. Start or resume active 10-minute tracking
             startTracking(service)
         } else {
-            // User switched away or closed Instagram
+            // User genuinely switched to Home screen (launcher) or another real app
             if (isTracking) {
+                Log.i(TAG, "User switched away from Instagram to $lower. Pausing Detox tracking.")
                 pauseTracking(service)
             }
         }
@@ -164,8 +194,12 @@ object FridayDetoxManager {
         isTracking = false
         mainHandler.removeCallbacks(trackingRunnable)
 
-        // Kick user out of Instagram immediately to Home screen
-        FridayAccessibilityService.instance?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+        // Kick user out of Instagram immediately to Home screen (Accessibility Action + Intent fallback)
+        val kickedByAccessibility = FridayAccessibilityService.instance?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) ?: false
+        if (!kickedByAccessibility) {
+            goHomeFallback(context)
+        }
+        Log.i(TAG, "🚨 Detox Lockout: Kicked user out of Instagram! Accessibility success: $kickedByAccessibility")
 
         val now = System.currentTimeMillis()
         val today = getTodayDateString()
@@ -190,9 +224,13 @@ object FridayDetoxManager {
         }
     }
 
-    private fun enforceCooldownKickout(service: AccessibilityService, remainingCooldown: Long) {
+    private fun enforceCooldownKickout(context: Context, remainingCooldown: Long) {
         // Kick user out immediately before Instagram renders
-        service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+        val service = FridayAccessibilityService.instance
+        val kicked = service?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) ?: false
+        if (!kicked) {
+            goHomeFallback(context)
+        }
         Log.i(TAG, "🛡️ Detox Enforced: Kicked user out of Instagram! Remaining cooldown: ${remainingCooldown}ms")
 
         // Debounce audio speech to avoid stuttering on rapid taps
@@ -218,6 +256,18 @@ object FridayDetoxManager {
         FridayOverlayService.instance?.let { overlay ->
             overlay.ttsManager.speak(speech)
             overlay.showWhisper(whisper)
+        }
+    }
+
+    private fun goHomeFallback(context: Context) {
+        try {
+            val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_HOME)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+            }
+            context.startActivity(homeIntent)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed launching home intent fallback", e)
         }
     }
 
