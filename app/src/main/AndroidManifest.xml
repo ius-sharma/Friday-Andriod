@@ -14,12 +14,14 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -81,7 +83,7 @@
         <service
             android:name=".FridayOverlayService"
             android:enabled="true"
-            android:exported="true"
+            android:exported="false"
             android:foregroundServiceType="mediaProjection|microphone" />
 
         <!-- Accessibility Service for Auto-Typing & Screen Field Access -->
@@ -111,7 +113,7 @@
         <!-- F.R.I.D.A.Y. Cyberpunk HUD Home Screen Widget Provider -->
         <receiver
             android:name=".widget.FridayHudWidgetProvider"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.personal.friday.widget.ACTION_REFRESH_WEATHER" />
@@ -142,10 +144,15 @@
             </intent-filter>
         </receiver>
 
+        <!-- Reminders and the end of focus mode -->
+        <receiver
+            android:name=".FridayAlarmReceiver"
+            android:exported="false" />
+
         <!-- F.R.I.D.A.Y. Bio-Fuel 4-Time Meal Alert Alarm Broadcast Receiver -->
         <receiver
             android:name=".meals.FridayMealAlarmReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="com.personal.friday.ACTION_MEAL_ALERT" />
                 <action android:name="com.personal.friday.ACTION_MEAL_SNOOZE" />

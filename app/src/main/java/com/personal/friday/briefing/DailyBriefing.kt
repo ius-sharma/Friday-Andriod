@@ -7,8 +7,8 @@ import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Instances
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.personal.friday.college.CollegeMode
 import com.personal.friday.notes.FridayNotes
-import com.personal.friday.notes.NoteText
 import com.personal.friday.widget.FridayWeatherData
 import com.personal.friday.widget.FridayWeatherRepository
 import kotlinx.coroutines.CoroutineScope
@@ -62,9 +62,10 @@ object DailyBriefing {
             weather = weather?.let(::toWeather),
             events = eventsOn(context, today),
             reminders = FridayNotes.facts(context).mapNotNull { note ->
-                note.due?.let { BriefingText.Reminder(NoteText.toSir(note.label), it) }
+                note.due?.let { BriefingText.Reminder(note.spoken, it) }
             },
-            tasks = FridayNotes.tasks(context).map { it.label }
+            tasks = FridayNotes.tasks(context).map { it.label },
+            lectures = CollegeMode.summary(context, today)
         )
         return Briefing(BriefingText.speech(day), BriefingText.headline(day))
     }
@@ -79,7 +80,7 @@ object DailyBriefing {
         )
     }
 
-    private fun eventsOn(context: Context, date: LocalDate): List<BriefingText.Event>? {
+    internal fun eventsOn(context: Context, date: LocalDate): List<BriefingText.Event>? {
         if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
             return null
         }

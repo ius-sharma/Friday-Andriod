@@ -23,13 +23,13 @@
             style="@style/Friday.Text.Heading"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Detox"
+            android:text="Detox and focus"
             android:layout_marginHorizontal="20dp" />
         <TextView
             style="@style/Friday.Text.Caption"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Tap an app to change its time. You can also say “YouTube pe 20 minute ka detox lagao”"
+            android:text="Tap an app to change its time. You can also say “YouTube pe 20 minute ka detox lagao” or “2 ghante padhna hai”"
             android:layout_marginHorizontal="20dp"
             android:layout_marginTop="8dp"
             android:layout_marginBottom="16dp"
@@ -42,6 +42,14 @@
         <include
             android:id="@+id/rowDetoxSheet"
             layout="@layout/item_system_row" />
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginHorizontal="20dp"
+            android:background="@color/friday_line" />
+        <include
+            android:id="@+id/rowFocusApps"
+            layout="@layout/item_permission_row" />
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"

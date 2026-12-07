@@ -15,6 +15,9 @@ if errorlevel 1 (
   exit /b 1
 )
 
+rem What Friday did in her last chats, without names or messages
+"%ADB%" exec-out run-as com.personal.friday cat files/chat.log > "%~dp0friday-chat.log" 2>nul
+
 echo Building and installing Friday. This can take a few minutes...
 call gradlew.bat installDebug --console=plain >> "%LOG%" 2>&1
 if errorlevel 1 (

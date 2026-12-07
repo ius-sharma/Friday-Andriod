@@ -24,6 +24,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import com.personal.friday.actions.WhatsApp
 import com.personal.friday.detox.FridayDetoxManager
 import java.util.Calendar
 import java.util.Locale
@@ -224,7 +225,7 @@ class MainActivity : AppCompatActivity() {
         // Quick Action Chips Clicks
         chipWhatsApp.setOnClickListener {
             try {
-                val launchIntent = packageManager.getLaunchIntentForPackage("com.whatsapp")
+                val launchIntent = WhatsApp.installed(this)?.let(packageManager::getLaunchIntentForPackage)
                 if (launchIntent != null) {
                     startActivity(launchIntent)
                     speak("Opening WhatsApp, Sir.")

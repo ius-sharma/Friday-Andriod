@@ -3,7 +3,6 @@ package com.personal.friday.telephony
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -43,10 +42,6 @@ object FridayTelephonyManager {
 
     @Volatile
     var currentCallerName: String = "Incoming Caller"
-        private set
-
-    @Volatile
-    var isProxyActive: Boolean = false
         private set
 
     private var onCallStateChangedListener: ((state: Int, number: String, contactName: String) -> Unit)? = null
@@ -164,7 +159,6 @@ object FridayTelephonyManager {
         }
 
         if (newState == STATE_IDLE) {
-            isProxyActive = false
             mainHandler.postDelayed({
                 if (currentCallState == STATE_IDLE) {
                     lastIncomingNumber = ""
@@ -288,79 +282,6 @@ object FridayTelephonyManager {
     }
 
     /**
-     * Resolves phone number given a contact name query
-     */
-    fun findContactNumber(context: Context, nameQuery: String): Pair<String, String>? {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-            return null
-        }
-        val cleanName = nameQuery.trim()
-        return try {
-            val uri = ContactsContract.CommonDataKinds.Phone.CONTENT_URI
-            val projection = arrayOf(
-                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-                ContactsContract.CommonDataKinds.Phone.NUMBER
-            )
-            val selection = "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?"
-            val selectionArgs = arrayOf("%$cleanName%")
-
-            context.contentResolver.query(uri, projection, selection, selectionArgs, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val name = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME))
-                    val number = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER))
-                    Pair(name, number)
-                } else null
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Error searching contact for $nameQuery", e)
-            null
-        }
-    }
-
-    /**
-     * Dials out to a contact name or phone number
-     */
-    fun makeCall(context: Context, target: String): Pair<Boolean, String> {
-        val cleanTarget = target.trim()
-        val digits = cleanTarget.replace(Regex("[^0-9+]"), "")
-        val isExplicitNumber = digits.length >= 3 && cleanTarget.all { it.isDigit() || it == '+' || it == ' ' || it == '-' }
-
-        val (displayName, phoneNumber) = if (isExplicitNumber) {
-            Pair(cleanTarget, digits)
-        } else {
-            val contact = findContactNumber(context, cleanTarget)
-            if (contact != null) {
-                contact
-            } else {
-                Pair(cleanTarget, digits.ifEmpty { cleanTarget })
-            }
-        }
-
-        if (phoneNumber.isBlank() || !phoneNumber.any { it.isDigit() }) {
-            return Pair(false, "Sir, contact '$cleanTarget' ka number nahi mila.")
-        }
-
-        val hasCallPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
-        val intent = if (hasCallPermission) {
-            Intent(Intent.ACTION_CALL, Uri.parse("tel:$phoneNumber")).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            }
-        } else {
-            Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phoneNumber")).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            }
-        }
-
-        return try {
-            context.startActivity(intent)
-            Pair(true, "Calling $displayName, Sir.")
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to start call", e)
-            Pair(false, "Sir, call initiate karne me error aya: ${e.message}")
-        }
-    }
-
-    /**
      * Answers ringing call via TelecomManager
      */
     fun acceptCall(context: Context): Boolean {
@@ -452,34 +373,6 @@ object FridayTelephonyManager {
         } catch (e: Exception) {
             Log.e(TAG, "Error configuring speakerphone mode: $enabled", e)
         }
-    }
-
-    /**
-     * Brings the Phone app / InCall screen to front so in-call accessibility controls are interactable
-     */
-    fun bringInCallUiToFront(context: Context) {
-        try {
-            val curr = com.personal.friday.FridayAccessibilityService.currentForegroundPackage?.lowercase() ?: ""
-            if (curr.contains("incall") || curr.contains("telecom") || curr.contains("dialer") || curr.contains("phone")) {
-                Log.d(TAG, "In-call or dialer screen already in foreground: $curr. Skipping redundant launch.")
-                return
-            }
-            val telecomManager = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
-            val dialerPkg = telecomManager?.defaultDialerPackage ?: "com.android.dialer"
-            val launchIntent = context.packageManager.getLaunchIntentForPackage(dialerPkg)?.apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-            }
-            if (launchIntent != null) {
-                context.startActivity(launchIntent)
-                Log.i(TAG, "Brought in-call dialer to front: $dialerPkg")
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Error bringing in-call UI to front", e)
-        }
-    }
-
-    fun setProxyActiveState(active: Boolean) {
-        isProxyActive = active
     }
 
     fun unregisterListener() {

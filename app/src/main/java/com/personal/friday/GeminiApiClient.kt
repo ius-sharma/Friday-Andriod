@@ -67,6 +67,7 @@ class GeminiApiClient(
            - To set a timer: `[ACTION: SET_TIMER <duration>]` (e.g. `[ACTION: SET_TIMER 5 minutes] Setting 5 minute timer, Sir.`)
            - If Sir asks you to remember a fact: `[ACTION: REMEMBER <fact in his words, Latin script>]`
            - If Sir asks you to note a task or to-do: `[ACTION: ADD_TASK <task in his words, Latin script>]`
+           - If Sir asks you to send or write a message to someone: `[ACTION: SEND_MESSAGE <name> | <the message itself, as Sir would write it>]`. Sir confirms it before it goes, so do not open WhatsApp for this. If the name or message is missing, ask for it.
         8. Use the earlier messages to understand follow-ups such as "aur batao" or "uska kya matlab hai".
     """.trimIndent()
 
@@ -136,14 +137,18 @@ class GeminiApiClient(
     // or they can come back empty.
     private val minimalThinking = JSONObject().put("thinkingLevel", "minimal")
 
-    suspend fun generateQuickTextRemark(prompt: String, maxTokens: Int = 200): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun generateQuickTextRemark(prompt: String, maxTokens: Int = 200, image: Bitmap? = null): Result<String> = withContext(Dispatchers.IO) {
         val apiKey = apiKeyProvider()
         if (apiKey.isNullOrBlank()) {
             return@withContext Result.failure(Exception("No API Key"))
         }
 
         try {
-            val partsArray = JSONArray().put(JSONObject().put("text", prompt))
+            val partsArray = JSONArray()
+            if (image != null) {
+                partsArray.put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", bitmapToBase64(image))))
+            }
+            partsArray.put(JSONObject().put("text", prompt))
             val contentObject = JSONObject().apply {
                 put("role", "user")
                 put("parts", partsArray)
@@ -398,84 +403,6 @@ class GeminiApiClient(
         """.trimIndent() + "\n" + list
         return generateQuickTextRemark(prompt, maxTokens = 500).map { answer ->
             answer.replace(Regex("""\[ACTION:[^\]]*\]"""), "").trim().also { conversation.add("Maine kya miss kiya?", it) }
-        }
-    }
-
-    suspend fun generateCallProxyResponse(
-        callerUtterance: String,
-        recentCallHistory: String
-    ): Result<String> = withContext(Dispatchers.IO) {
-        val apiKey = apiKeyProvider()
-        if (apiKey.isNullOrBlank()) {
-            return@withContext Result.failure(Exception("No API Key"))
-        }
-
-        try {
-            val proxyPrompt = """
-                You are Friday, elite personal AI assistant to Ayush Sir. You are currently on a live phone call on Sir's behalf.
-                
-                RECENT CALL DIALOGUE:
-                $recentCallHistory
-                
-                The caller just said: "$callerUtterance"
-                
-                RULES:
-                1. Reply in 1 or 2 polite, natural, conversational Hinglish sentences (max 25 words).
-                2. If courier or delivery agent, ask them to leave the parcel at the door or with building security.
-                3. If colleague, friend, or relative, politely ask what the message is and assure them Sir will contact them soon.
-                4. If bank, loan, credit card, or telemarketing, politely decline: "Sorry, Sir interested nahi hain. Thank you!"
-                5. Always refer to yourself as 'Friday' (never spell letter-by-letter).
-                6. Do NOT mention Marvel, Tony Stark, or movies.
-            """.trimIndent()
-
-            val partsArray = JSONArray().put(JSONObject().put("text", proxyPrompt))
-            val contentObject = JSONObject().apply {
-                put("role", "user")
-                put("parts", partsArray)
-            }
-
-            val systemInstructionObj = JSONObject().apply {
-                put("parts", JSONArray().put(JSONObject().put("text", buildEffectiveInstruction("You are Friday, Ayush Sir's AI phone proxy assistant."))))
-            }
-
-            val requestJson = JSONObject().apply {
-                put("contents", JSONArray().put(contentObject))
-                put("systemInstruction", systemInstructionObj)
-                put("generationConfig", JSONObject().apply {
-                    put("temperature", 0.4)
-                    put("maxOutputTokens", 200)
-                    put("thinkingConfig", minimalThinking)
-                })
-            }
-
-            for (model in candidateModels) {
-                try {
-                    val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
-                    val requestBody = requestJson.toString().toRequestBody("application/json".toMediaType())
-                    val request = Request.Builder().url(url).header("x-goog-api-key", apiKey).post(requestBody).build()
-
-                    val response = client.newCall(request).execute()
-                    if (response.isSuccessful) {
-                        val body = response.body?.string() ?: ""
-                        val json = JSONObject(body)
-                        val text = json.getJSONArray("candidates")
-                            .getJSONObject(0)
-                            .getJSONObject("content")
-                            .getJSONArray("parts")
-                            .getJSONObject(0)
-                            .getString("text")
-                            .trim()
-                        if (text.isNotBlank()) {
-                            return@withContext Result.success(text)
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.w("GeminiApiClient", "Model $model failed for call proxy: ${e.message}")
-                }
-            }
-            Result.failure(Exception("All models failed for in-call proxy"))
-        } catch (e: Exception) {
-            Result.failure(e)
         }
     }
 

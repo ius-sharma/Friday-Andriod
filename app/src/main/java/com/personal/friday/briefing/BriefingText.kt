@@ -20,7 +20,9 @@ internal object BriefingText {
         /** Null when Friday may not read the calendar. */
         val events: List<Event>?,
         val reminders: List<Reminder>,
-        val tasks: List<String>
+        val tasks: List<String>,
+        /** "4 lecture, pehla 9 baje DBMS" */
+        val lectures: String? = null
     )
 
     private const val MAX_ITEMS = 4
@@ -28,6 +30,7 @@ internal object BriefingText {
     fun speech(day: Day): String = listOfNotNull(
         "${greeting(day.now)}, Sir.",
         day.weather?.let(::weather),
+        day.lectures?.let { "Aaj $it." },
         day.events?.let(::events),
         reminders(day, 0, "Aaj yaad rakhiye"),
         reminders(day, 1, "Kal ke liye"),
@@ -76,7 +79,7 @@ internal object BriefingText {
 
     private fun more(size: Int) = if (size > MAX_ITEMS) ", aur ${size - MAX_ITEMS} aur" else ""
 
-    private fun clock(time: LocalTime): String {
+    fun clock(time: LocalTime): String {
         val hour = (time.hour + 11) % 12 + 1
         return if (time.minute == 0) "$hour baje" else "$hour:%02d baje".format(time.minute)
     }

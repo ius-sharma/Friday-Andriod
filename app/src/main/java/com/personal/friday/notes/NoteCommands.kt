@@ -3,6 +3,9 @@ package com.personal.friday.notes
 import android.app.KeyguardManager
 import android.content.Context
 import com.personal.friday.actions.ActionResult
+import com.personal.friday.briefing.NightRecap
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 /** Carries out spoken note commands. */
 object NoteCommands {
@@ -30,7 +33,14 @@ object NoteCommands {
 
     fun addTask(context: Context, text: String, wantsAlert: Boolean = false): ActionResult {
         if (NoteText.looksSecret(text)) return refuseSecret()
-        FridayNotes.add(context, text, isTask = true) ?: return notSaved()
+        val now = LocalDateTime.now()
+        val at = if (wantsAlert) TimeHint.find(text, now, rollOver = true) else null
+        val alertAt = at?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
+        val note = FridayNotes.add(context, text, isTask = true, due = at?.toLocalDate(), alertAt = alertAt) ?: return notSaved()
+        if (at != null && NoteAlerts.schedule(context, note)) {
+            val moment = TimeHint.describe(at, now.toLocalDate())
+            return say("Theek hai Sir, $moment yaad dila dungi.", "$moment: $text")
+        }
         val alert = if (wantsAlert) " Par time pe alert ke liye alarm lagwa lijiye." else ""
         return say("Kaam ki list me daal diya, Sir.$alert", "Kaam: $text")
     }
@@ -40,6 +50,7 @@ object NoteCommands {
         val index = NoteText.bestMatch(intent.text, tasks.map { it.text })
             ?: return if (intent.sure) say("Sir, ye kaam list me nahi mila.", "Kaam nahi mila") else null
         if (!FridayNotes.remove(context, tasks[index].id)) return notSaved()
+        NightRecap.countDone(context)
         return say("Badhiya Sir, list se hata diya.", "Ho gaya: ${tasks[index].label}")
     }
 
@@ -54,7 +65,7 @@ object NoteCommands {
     private fun list(context: Context, notes: List<FridayNotes.Note>, empty: String, heading: String): ActionResult {
         if (isLocked(context)) return say("Sir, pehle phone unlock kijiye.", "Phone locked hai")
         if (notes.isEmpty()) return say(empty, empty)
-        val spoken = notes.takeLast(MAX_SPOKEN).joinToString(". ") { NoteText.toSir(it.text) }
+        val spoken = notes.takeLast(MAX_SPOKEN).joinToString(". ") { if (it.isFromMessage) it.text else NoteText.toSir(it.text) }
         val more = if (notes.size > MAX_SPOKEN) " Baaki Settings me Memory me hain." else ""
         return say("Sir, ${notes.size} $heading. $spoken.$more", notes.takeLast(MAX_SPOKEN).joinToString("\n") { it.text })
     }

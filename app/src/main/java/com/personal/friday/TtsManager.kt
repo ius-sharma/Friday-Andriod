@@ -1,7 +1,6 @@
 package com.personal.friday
 
 import android.content.Context
-import android.media.AudioAttributes
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -18,6 +17,9 @@ class TtsManager(context: Context) {
 
     var onSpeakingListener: ((Boolean) -> Unit)? = null
     var onReadyListener: (() -> Unit)? = null
+
+    /** Friday stays silent while this is true; her words still show on screen. */
+    var isMuted: () -> Boolean = { false }
 
     val isSpeaking: Boolean
         get() = tts?.isSpeaking == true
@@ -131,33 +133,17 @@ class TtsManager(context: Context) {
         }
     }
 
-    fun setCallMode(inCall: Boolean) {
-        val engine = tts ?: return
-        try {
-            // In in-call proxy mode, we use USAGE_MEDIA so Friday's vocal response blasts loudly & cleanly
-            // over the device loudspeaker without being suppressed by the telephony voice stream policy!
-            val usage = if (inCall) {
-                AudioAttributes.USAGE_MEDIA
-            } else {
-                AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE
-            }
-            val attributes = AudioAttributes.Builder()
-                .setUsage(usage)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                .build()
-            engine.setAudioAttributes(attributes)
-            Log.i("TtsManager", "TTS AudioAttributes set: inCall=$inCall, usage=$usage")
-        } catch (e: Exception) {
-            Log.w("TtsManager", "Error setting audio attributes", e)
-        }
-    }
-
     fun speak(text: String, queueMode: Int = TextToSpeech.QUEUE_FLUSH) {
         if (!isInitialized || tts == null) return
 
         // Clean out markdown, URLs, and code blocks for smooth conversational vocal delivery
         val cleanText = cleanForSpeech(text)
         if (cleanText.isBlank()) return
+        if (isMuted()) {
+            // As if she had finished, so that a question still opens the microphone.
+            mainHandler.post { onSpeakingListener?.invoke(false) }
+            return
+        }
 
         tts?.speak(cleanText, queueMode, null, "FridayVoiceID")
     }

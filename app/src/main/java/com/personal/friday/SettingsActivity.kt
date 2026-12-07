@@ -5,17 +5,23 @@ import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.Editable
 import android.text.TextUtils
+import android.text.TextWatcher
 import android.view.View
+import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,12 +30,21 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.personal.friday.briefing.NightRecap
+import com.personal.friday.college.CollegeMode
+import com.personal.friday.college.Timetable
 import com.personal.friday.detox.FridayDetoxManager
+import com.personal.friday.expenses.Expenses
+import com.personal.friday.focus.FocusMode
 import com.personal.friday.meals.FridayMealScheduler
 import com.personal.friday.meals.MealDialogueGenerator
 import com.personal.friday.notes.FridayNotes
 import com.personal.friday.notifications.FridayNotificationListener
+import com.personal.friday.notifications.MessageUpdates
+import com.personal.friday.notifications.VipList
 import com.personal.friday.privacy.ApiKeyStore
+import com.personal.friday.telephony.ContactBook
+import kotlinx.coroutines.runBlocking
 import java.util.Calendar
 import java.util.Locale
 import kotlin.concurrent.thread
@@ -42,6 +57,8 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var rowEdith: SettingRow
     private lateinit var rowDetox: SettingRow
     private lateinit var rowMemory: SettingRow
+    private lateinit var rowMessages: SettingRow
+    private lateinit var rowCollege: SettingRow
     private lateinit var rowCalls: SettingRow
     private lateinit var rowMeals: SettingRow
     private lateinit var rowApiKey: SettingRow
@@ -59,6 +76,13 @@ class SettingsActivity : AppCompatActivity() {
         ActivityResultContracts.RequestPermission()
     ) {
         updatePermissionStatuses()
+    }
+
+    private var onPhotoPicked: ((Uri) -> Unit)? = null
+    private val photoPicker = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        result.data?.data?.let { onPhotoPicked?.invoke(it) }
     }
 
     private val telephonyPermissionLauncher = registerForActivityResult(
@@ -87,10 +111,12 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnBack).setOnClickListener { finish() }
         tvPermissionSummary = findViewById(R.id.tvPermissionSummary)
 
-        rowVoiceMorning = SettingRow(R.id.rowVoiceMorning, "Voice and morning", R.drawable.ic_sys_voice) { showVoiceMorningSheet() }
+        rowVoiceMorning = SettingRow(R.id.rowVoiceMorning, "Voice and briefings", R.drawable.ic_sys_voice) { showVoiceMorningSheet() }
         rowEdith = SettingRow(R.id.rowEdithDetox, "Edith and reels", R.drawable.ic_sys_edith) { showEdithSheet() }
-        rowDetox = SettingRow(R.id.rowDetoxApps, "Detox", R.drawable.ic_sys_detox) { showDetoxSheet() }
+        rowDetox = SettingRow(R.id.rowDetoxApps, "Detox and focus", R.drawable.ic_sys_detox) { showDetoxSheet() }
         rowMemory = SettingRow(R.id.rowMemory, "Memory", R.drawable.ic_set_memory) { showMemorySheet() }
+        rowMessages = SettingRow(R.id.rowMessages, "Messages", R.drawable.ic_act_chat) { showMessagesSheet() }
+        rowCollege = SettingRow(R.id.rowCollege, "College", R.drawable.ic_set_college) { showCollegeSheet() }
         rowCalls = SettingRow(R.id.rowCalls, "Calls", R.drawable.ic_set_call) { showCallsSheet() }
         rowMeals = SettingRow(R.id.rowMeals, "Meals", R.drawable.ic_set_meals) { showMealsSheet() }
         rowApiKey = SettingRow(R.id.rowApiKey, "Gemini key", R.drawable.ic_set_key) { showApiKeySheet() }
@@ -119,6 +145,9 @@ class SettingsActivity : AppCompatActivity() {
             if (!isGranted(android.Manifest.permission.READ_CALENDAR)) {
                 singlePermissionLauncher.launch(android.Manifest.permission.READ_CALENDAR)
             }
+        }
+        bindPermission(R.id.permSms, "Bank SMS, for spending") {
+            if (!Expenses.canRead(this)) singlePermissionLauncher.launch(android.Manifest.permission.READ_SMS)
         }
         bindPermission(R.id.permUsage, "Usage access") { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
         bindPermission(R.id.permBattery, "Run in background") { openBatterySettings() }
@@ -154,12 +183,13 @@ class SettingsActivity : AppCompatActivity() {
     private fun mealTime(meal: Meal) = prefs.getString(meal.prefKey, meal.defaultTime) ?: meal.defaultTime
 
     private fun updateAllTileSummaries() {
-        rowVoiceMorning.state = when {
-            isOn("wakeword_enabled") && isOn("morning_greeting_enabled") -> "Wake word and morning greeting on"
-            isOn("wakeword_enabled") -> "Wake word on"
-            isOn("morning_greeting_enabled") -> "Morning greeting on"
-            else -> "Off"
-        }
+        val voice = listOfNotNull(
+            "wake word".takeIf { isOn("wakeword_enabled") },
+            "morning greeting".takeIf { isOn("morning_greeting_enabled") },
+            "night recap".takeIf { isOn(NightRecap.PREF_ENABLED) }
+        )
+        rowVoiceMorning.state =
+            if (voice.isEmpty()) "Off" else "${voice.joinToString(", ").replaceFirstChar { it.uppercase() }} on"
 
         val guards = listOfNotNull(
             "Edith".takeIf { isOn("overwatch_enabled") },
@@ -179,7 +209,18 @@ class SettingsActivity : AppCompatActivity() {
         val tasks = FridayNotes.tasks(this).size
         rowMemory.state = if (facts + tasks == 0) "Say “yaad rakhna ki…”" else "$facts remembered, $tasks to do"
 
-        rowCalls.state = if (hasPhoneAccess()) "Friday can dial, answer and take messages" else "Needs phone access"
+        val vips = VipList.all(this)
+        rowMessages.state = when {
+            !MessageUpdates.isEnabled(this) -> "Off"
+            !FridayNotificationListener.isAllowed(this) -> "Needs “Read notifications” below"
+            vips.isEmpty() -> "Update on unlock, no VIPs yet"
+            else -> "Update on unlock, VIP: ${vips.joinToString(", ") { it.name }}"
+        }
+
+        val lectures = Timetable.parse(CollegeMode.text(this)).timetable.lectures.size
+        rowCollege.state = if (lectures == 0) "Add your timetable" else "$lectures lectures a week"
+
+        rowCalls.state = if (hasPhoneAccess()) "Friday can dial, answer and reply by message" else "Needs phone access"
 
         rowMeals.state =
             if (isOn(FridayMealScheduler.PREF_MEAL_ENABLED)) MEALS.joinToString("  ") { mealTime(it) } else "Off"
@@ -239,9 +280,29 @@ class SettingsActivity : AppCompatActivity() {
             { isOn("morning_greeting_enabled") }) { on ->
             savePref("morning_greeting_enabled", on)
         }
+        bindSwitch(sheet, R.id.rowRecap, "Night recap", R.drawable.ic_set_memory, "Your day and tomorrow, once a night",
+            { isOn(NightRecap.PREF_ENABLED) }) { on ->
+            savePref(NightRecap.PREF_ENABLED, on)
+        }
+        bindRecapTime(sheet.findViewById(R.id.rowRecapTime))
         sheet.findViewById<View>(R.id.btnTestMorning).setOnClickListener {
             val service = FridayOverlayService.instance
             if (service != null) service.checkAndTriggerMorningGreeting(isManualTest = true) else toast("Start Friday first, Sir")
+        }
+    }
+
+    private fun bindRecapTime(row: View) {
+        fun time() = prefs.getString(NightRecap.PREF_TIME, null) ?: NightRecap.DEFAULT_TIME
+        val tvTime = row.findViewById<TextView>(R.id.tvPermissionState)
+        row.findViewById<TextView>(R.id.tvPermissionName).text = "Recap time"
+        tvTime.text = time()
+        tvTime.setTextColor(getColor(R.color.friday_text))
+        row.setOnClickListener {
+            val (hour, minute) = time().split(":").map { it.toInt() }
+            TimePickerDialog(this, { _, h, m ->
+                prefs.edit().putString(NightRecap.PREF_TIME, String.format(Locale.ROOT, "%02d:%02d", h, m)).apply()
+                tvTime.text = time()
+            }, hour, minute, true).show()
         }
     }
 
@@ -265,6 +326,7 @@ class SettingsActivity : AppCompatActivity() {
             { FridayDetoxManager.isDetoxEnabled(this) }) { on ->
             FridayDetoxManager.setDetoxEnabled(this, on)
         }
+        bindFocusApps(sheet.findViewById(R.id.rowFocusApps))
         val list = sheet.findViewById<LinearLayout>(R.id.listDetoxApps)
         fun refresh() {
             list.removeAllViews()
@@ -278,20 +340,33 @@ class SettingsActivity : AppCompatActivity() {
         sheet.findViewById<View>(R.id.btnAddDetoxApp).setOnClickListener { pickDetoxApp(::refresh) }
     }
 
+    private fun bindFocusApps(row: View) {
+        val tvCount = row.findViewById<TextView>(R.id.tvPermissionState)
+        fun refresh() {
+            tvCount.text = "${FocusMode.apps(this).size} apps"
+        }
+        row.findViewById<TextView>(R.id.tvPermissionName).text = "Locked in focus mode"
+        refresh()
+        row.setOnClickListener {
+            thread {
+                pickMany("Lock in focus mode", lockableApps(), FocusMode.apps(this)) { picked ->
+                    FocusMode.setApps(this, picked)
+                    refresh()
+                }
+            }
+        }
+    }
+
     private fun pickDetoxApp(onDone: () -> Unit) {
         val added = FridayDetoxManager.rules(this).map { it.pkg }.toSet()
         thread {
-            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            val apps = packageManager.queryIntentActivities(launcher, 0)
-                .map { it.activityInfo.packageName to it.loadLabel(packageManager).toString() }
-                .distinctBy { it.first }
-                .filter { (pkg, _) -> pkg !in added && !FridayDetoxManager.isProtected(this, pkg) }
-                .sortedWith(compareBy({ it.first !in OFTEN_LOCKED }, { it.second.lowercase() }))
+            val apps = lockableApps().filter { it.id !in added }
+                .sortedWith(compareBy({ it.id !in FocusMode.OFTEN_DISTRACTING }, { it.label.lowercase() }))
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 AlertDialog.Builder(this)
                     .setTitle("Add an app")
-                    .setItems(apps.map { it.second }.toTypedArray()) { _, i -> pickDetoxTimes(apps[i].first, isNew = true, onDone) }
+                    .setItems(apps.map { it.label }.toTypedArray()) { _, i -> pickDetoxTimes(apps[i].id, isNew = true, onDone) }
                     .show()
             }
         }
@@ -334,7 +409,10 @@ class SettingsActivity : AppCompatActivity() {
                     AlertDialog.Builder(this)
                         .setMessage(note.text)
                         .setPositiveButton(if (note.isTask) "Done" else "Forget") { _, _ ->
-                            if (!FridayNotes.remove(this, note.id)) toast("Could not change it, Sir")
+                            when {
+                                !FridayNotes.remove(this, note.id) -> toast("Could not change it, Sir")
+                                note.isTask -> NightRecap.countDone(this)
+                            }
                             refresh()
                         }
                         .setNegativeButton("Keep", null)
@@ -343,6 +421,107 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
         refresh()
+    }
+
+    private fun showMessagesSheet() {
+        val (_, sheet) = openSheet(R.layout.sheet_messages)
+        bindSwitch(sheet, R.id.rowUnlockUpdate, "Message updates", R.drawable.ic_act_chat, "On unlock, and at once for VIPs",
+            { MessageUpdates.isEnabled(this) }) { on ->
+            savePref(MessageUpdates.PREF_ENABLED, on)
+        }
+        val list = sheet.findViewById<LinearLayout>(R.id.listVips)
+        fun refresh() {
+            list.removeAllViews()
+            VipList.all(this).forEach { vip ->
+                addListRow(list, vip.name, "VIP") {
+                    AlertDialog.Builder(this)
+                        .setMessage("Remove ${vip.name} from VIPs?")
+                        .setPositiveButton("Remove") { _, _ ->
+                            if (!VipList.remove(this, vip)) toast("Could not change it, Sir")
+                            refresh()
+                        }
+                        .setNegativeButton("Keep", null)
+                        .show()
+                }
+            }
+        }
+        refresh()
+        sheet.findViewById<View>(R.id.btnAddVip).setOnClickListener {
+            if (ContactBook.canRead(this)) pickVips(::refresh) else requestTelephonyPermissions()
+        }
+    }
+
+    private fun pickVips(onDone: () -> Unit) {
+        thread {
+            val numbers = ContactBook.load(this).groupBy({ it.name }, { it.number })
+            val before = VipList.all(this)
+            val names = (numbers.keys + before.map { it.name }).map { Option(it, it) }
+            pickMany("Choose VIPs", names, before.map { it.name }.toSet()) { picked ->
+                val vips = picked.map { name ->
+                    VipList.Vip(name, numbers[name]?.joinToString(",") ?: before.first { it.name == name }.numbers)
+                }
+                if (!VipList.save(this, vips)) toast("Could not save VIPs, Sir")
+                onDone()
+                updateAllTileSummaries()
+            }
+        }
+    }
+
+    private class Option(val id: String, val label: String) {
+        override fun toString() = label
+    }
+
+    /** A searchable list where several entries can be ticked at once. Call it from a background thread. */
+    private fun pickMany(title: String, all: List<Option>, before: Set<String>, onSave: (Set<String>) -> Unit) {
+        val options = all.sortedWith(compareBy<Option> { it.id !in before }.thenBy { it.label.lowercase() })
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            val picked = before.toMutableSet()
+            val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_multiple_choice, options.toMutableList())
+            val list = ListView(this)
+            list.choiceMode = ListView.CHOICE_MODE_MULTIPLE
+            list.adapter = adapter
+            fun showTicks() = (0 until adapter.count).forEach { list.setItemChecked(it, adapter.getItem(it)?.id in picked) }
+            showTicks()
+            list.setOnItemClickListener { _, _, i, _ ->
+                adapter.getItem(i)?.let { if (!picked.remove(it.id)) picked.add(it.id) }
+                showTicks()
+            }
+            val search = EditText(this)
+            search.hint = "Search"
+            search.isSingleLine = true
+            search.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    adapter.clear()
+                    adapter.addAll(options.filter { it.label.contains(s.toString().trim(), ignoreCase = true) })
+                    showTicks()
+                }
+            })
+            val dp = resources.displayMetrics.density
+            val content = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding((16 * dp).toInt(), (8 * dp).toInt(), (16 * dp).toInt(), 0)
+                addView(search, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                addView(list, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (320 * dp).toInt()))
+            }
+            AlertDialog.Builder(this)
+                .setTitle(title)
+                .setView(content)
+                .setPositiveButton("Save") { _, _ -> onSave(picked) }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
+    }
+
+    /** Apps Sir can open, without the ones whose lock could leave the phone unusable. */
+    private fun lockableApps(): List<Option> {
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return packageManager.queryIntentActivities(launcher, 0)
+            .map { Option(it.activityInfo.packageName, it.loadLabel(packageManager).toString()) }
+            .distinctBy { it.id }
+            .filter { !FridayDetoxManager.isProtected(this, it.id) }
     }
 
     private fun addListRow(list: LinearLayout, name: String, state: String, onClick: () -> Unit) {
@@ -364,17 +543,6 @@ class SettingsActivity : AppCompatActivity() {
         btnPhoneAccess.setOnClickListener {
             dialog.dismiss()
             requestTelephonyPermissions()
-        }
-        sheet.findViewById<View>(R.id.btnTestIntro).setOnClickListener {
-            val introText = "Hello! Main Ayush Sir ki AI Personal Assistant Friday hoon. Sir abhi available nahi hain. Kya aap mujhe bata sakte hain kya zaroori kaam hai?"
-            val service = FridayOverlayService.instance
-            if (service != null) {
-                service.pulseBubbleGlow()
-                service.ttsManager.speak(introText)
-            } else {
-                val tts = TtsManager(this)
-                tts.onReadyListener = { tts.speak(introText) }
-            }
         }
     }
 
@@ -412,6 +580,59 @@ class SettingsActivity : AppCompatActivity() {
                 else -> toast("This phone could not encrypt the key, so it was not saved")
             }
         }
+    }
+
+    private fun showCollegeSheet() {
+        val (dialog, sheet) = openSheet(R.layout.sheet_college)
+        bindSwitch(sheet, R.id.rowCollegeQuiet, "Quiet in lectures", R.drawable.ic_set_college, "Phone on vibrate, Friday silent",
+            { isOn(CollegeMode.PREF_QUIET) }) { on ->
+            savePref(CollegeMode.PREF_QUIET, on)
+            CollegeMode.refresh(this)
+        }
+        val etTimetable = sheet.findViewById<EditText>(R.id.etTimetable)
+        etTimetable.setText(CollegeMode.text(this))
+        sheet.findViewById<View>(R.id.btnTimetablePhoto).setOnClickListener {
+            onPhotoPicked = { photo -> readTimetable(photo, etTimetable) }
+            try {
+                photoPicker.launch(Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE))
+            } catch (_: Exception) {
+                toast("No gallery app found")
+            }
+        }
+        sheet.findViewById<View>(R.id.btnSaveTimetable).setOnClickListener {
+            val text = etTimetable.text.toString()
+            val bad = Timetable.parse(text).badLines
+            if (bad.isEmpty()) {
+                CollegeMode.save(this, text)
+                toast("Saved, Sir")
+                dialog.dismiss()
+            } else {
+                toast("Check this line: ${bad[0]}")
+            }
+        }
+    }
+
+    private fun readTimetable(photo: Uri, target: EditText) {
+        toast("Reading the photo, Sir")
+        thread {
+            val text = try {
+                loadPhoto(photo)?.let { runBlocking { CollegeMode.readPhoto(GeminiApiClient({ ApiKeyStore.get(this@SettingsActivity) }), it) } }
+            } catch (_: Exception) {
+                null
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (text == null) toast("Could not read a timetable in this photo") else target.setText(text)
+            }
+        }
+    }
+
+    /** Camera photos are far larger than Gemini needs. */
+    private fun loadPhoto(photo: Uri): Bitmap? {
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(photo)?.use { BitmapFactory.decodeStream(it, null, size) }
+        val options = BitmapFactory.Options().apply { inSampleSize = (maxOf(size.outWidth, size.outHeight) / 1600).coerceAtLeast(1) }
+        return contentResolver.openInputStream(photo)?.use { BitmapFactory.decodeStream(it, null, options) }
     }
 
     private fun showProfileSheet() {
@@ -488,6 +709,7 @@ class SettingsActivity : AppCompatActivity() {
             R.id.permPhone to hasPhoneAccess(),
             R.id.permNotifications to FridayNotificationListener.isAllowed(this),
             R.id.permCalendar to isGranted(android.Manifest.permission.READ_CALENDAR),
+            R.id.permSms to Expenses.canRead(this),
             R.id.permUsage to hasUsageStatsPermission(),
             R.id.permBattery to powerManager.isIgnoringBatteryOptimizations(packageName)
         )
@@ -573,12 +795,6 @@ class SettingsActivity : AppCompatActivity() {
             android.Manifest.permission.READ_CALL_LOG,
             android.Manifest.permission.READ_CONTACTS,
             android.Manifest.permission.ANSWER_PHONE_CALLS
-        )
-
-        /** Listed first when adding an app to detox. */
-        val OFTEN_LOCKED = setOf(
-            "com.google.android.youtube", "com.instagram.android", "com.facebook.katana", "com.snapchat.android",
-            "com.twitter.android", "com.reddit.frontpage", "com.netflix.mediaclient", "in.startv.hotstar"
         )
 
         val PROFILE_TEMPLATE = """

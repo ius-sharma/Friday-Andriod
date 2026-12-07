@@ -12,6 +12,7 @@ import android.telecom.TelecomManager
 import android.util.Log
 import com.personal.friday.FridayAccessibilityService
 import com.personal.friday.FridayOverlayService
+import com.personal.friday.focus.FocusMode
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -162,6 +163,12 @@ object FridayDetoxManager {
 
     private fun onFront(context: Context, pkg: String?) {
         if (pkg == null || isPassingWindow(pkg)) return
+        if (FocusMode.isBlocked(context, pkg) && !isProtected(context, pkg)) {
+            stopTracking(context)
+            sendHome(context)
+            FocusMode.onBlocked(context, pkg)
+            return
+        }
         if (pkg == trackedPkg) return
         stopTracking(context)
         if (!isDetoxEnabled(context)) return

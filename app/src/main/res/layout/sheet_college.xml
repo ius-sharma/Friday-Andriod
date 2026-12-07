@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_sheet">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingBottom="20dp"
+        android:orientation="vertical">
+
+        <View
+            android:layout_width="32dp"
+            android:layout_height="4dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="20dp"
+            android:background="@drawable/bg_sheet_handle" />
+        <TextView
+            style="@style/Friday.Text.Heading"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="College"
+            android:layout_marginHorizontal="20dp" />
+        <TextView
+            style="@style/Friday.Text.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="One lecture per line, like “Mon 9:00-10:00 DBMS, Lab 3”. A photo of your timetable is read by Gemini, so check the lines before you save"
+            android:layout_marginHorizontal="20dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="16dp"
+            android:lineSpacingExtra="4sp" />
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginHorizontal="20dp"
+            android:background="@color/friday_line" />
+        <include
+            android:id="@+id/rowCollegeQuiet"
+            layout="@layout/item_system_row" />
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginHorizontal="20dp"
+            android:layout_marginBottom="16dp"
+            android:background="@color/friday_line" />
+        <EditText
+            android:id="@+id/etTimetable"
+            android:layout_width="match_parent"
+            android:layout_height="220dp"
+            android:background="@drawable/bg_input_field"
+            android:fontFamily="@font/geist_regular"
+            android:hint="Mon 9:00-10:00 DBMS, Lab 3"
+            android:paddingHorizontal="16dp"
+            android:textColor="@color/friday_text"
+            android:textColorHint="@color/friday_text_3"
+            android:textSize="15sp"
+            android:layout_marginHorizontal="20dp"
+            android:gravity="top|start"
+            android:inputType="textMultiLine|textCapSentences"
+            android:paddingVertical="12dp" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="20dp"
+            android:layout_marginTop="16dp"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnTimetablePhoto"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:layout_marginEnd="8dp"
+                android:fontFamily="@font/geist_medium"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:letterSpacing="0"
+                android:text="From a photo"
+                android:textAllCaps="false"
+                android:textColor="@color/friday_text"
+                android:textSize="15sp"
+                app:backgroundTint="@color/friday_raised"
+                app:cornerRadius="12dp"
+                app:elevation="0dp" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSaveTimetable"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:fontFamily="@font/geist_medium"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:letterSpacing="0"
+                android:text="Save"
+                android:textAllCaps="false"
+                android:textColor="@color/friday_bg"
+                android:textSize="15sp"
+                app:backgroundTint="@color/friday_text"
+                app:cornerRadius="12dp"
+                app:elevation="0dp" />
+        </LinearLayout>
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

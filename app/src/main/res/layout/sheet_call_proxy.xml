@@ -103,7 +103,7 @@
                 style="@style/Friday.Text.Caption"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Friday answers on speaker, takes the message and tells you after"
+                android:text="While it rings: rejects the call, then chats with the caller on WhatsApp for you"
                 android:layout_marginTop="4dp" />
         </LinearLayout>
         <View
@@ -133,22 +133,6 @@
                 android:textColor="@color/friday_bg"
                 android:textSize="15sp"
                 app:backgroundTint="@color/friday_text"
-                app:cornerRadius="12dp"
-                app:elevation="0dp" />
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnTestIntro"
-                android:layout_width="0dp"
-                android:layout_height="48dp"
-                android:layout_weight="1"
-                android:fontFamily="@font/geist_medium"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:letterSpacing="0"
-                android:text="Hear the intro"
-                android:textAllCaps="false"
-                android:textColor="@color/friday_text"
-                android:textSize="15sp"
-                app:backgroundTint="@color/friday_raised"
                 app:cornerRadius="12dp"
                 app:elevation="0dp" />
         </LinearLayout>

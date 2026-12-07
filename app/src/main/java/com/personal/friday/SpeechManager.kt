@@ -16,7 +16,8 @@ import java.util.Locale
 
 class SpeechManager(
     private val context: Context,
-    private val onResult: (String) -> Unit,
+    /** The best guess, then the recognizer's other guesses. */
+    private val onResult: (String, List<String>) -> Unit,
     private val onStatus: (String) -> Unit,
     private val onError: (String) -> Unit
 ) {
@@ -35,16 +36,11 @@ class SpeechManager(
             try {
                 speechRecognizer?.cancel()
             } catch (_: Exception) {}
-            if (com.personal.friday.telephony.FridayTelephonyManager.isProxyActive) {
-                onError("Sir, in-call audio recording ya dialer mic ko hold kar raha hai.")
-            } else {
-                onError("Sir, mic audio stream busy hai. Ek baar retry kijiye.")
-            }
+            onError("Sir, mic audio stream busy hai. Ek baar retry kijiye.")
         }
     }
 
     var onListeningStateChanged: ((Boolean) -> Unit)? = null
-    var onCallerBargeIn: (() -> Unit)? = null
 
     fun isListening(): Boolean = isUserWantingToListen
 
@@ -96,22 +92,13 @@ class SpeechManager(
                     if (!isUserWantingToListen) return
                     Log.d("SpeechManager", "onReadyForSpeech: Mic is hot and listening")
                     retryCount = 0
-                    if (com.personal.friday.telephony.FridayTelephonyManager.isProxyActive) {
-                        onStatus("Listening to the caller")
-                    } else {
-                        onStatus("Listening to Sir… (Boliye Sir)")
-                    }
+                    onStatus("Listening to Sir… (Boliye Sir)")
                 }
 
                 override fun onBeginningOfSpeech() {
                     if (!isUserWantingToListen) return
                     Log.d("SpeechManager", "onBeginningOfSpeech: Speech detected")
-                    onCallerBargeIn?.invoke()
-                    if (com.personal.friday.telephony.FridayTelephonyManager.isProxyActive) {
-                        onStatus("Caller is speaking")
-                    } else {
-                        onStatus("Listening, Sir")
-                    }
+                    onStatus("Listening, Sir")
                 }
 
                 override fun onRmsChanged(rmsdB: Float) {}
@@ -126,21 +113,9 @@ class SpeechManager(
 
                 override fun onError(error: Int) {
                     mainHandler.removeCallbacks(micInitTimeoutRunnable)
-                    Log.e("SpeechManager", "onError code: $error, isUserWantingToListen=$isUserWantingToListen, isProxy=${com.personal.friday.telephony.FridayTelephonyManager.isProxyActive}")
+                    Log.e("SpeechManager", "onError code: $error, isUserWantingToListen=$isUserWantingToListen")
                     // If user closed or cancelled the mic, ignore all errors and NEVER restart
                     if (!isUserWantingToListen) {
-                        return
-                    }
-
-                    // In Call Proxy Mode: silence/timeout (code 6 or 7) means caller hasn't answered yet or is thinking
-                    if (com.personal.friday.telephony.FridayTelephonyManager.isProxyActive &&
-                        (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
-                        Log.d("SpeechManager", "Caller silence/pause in proxy mode. Continuing listen loop...")
-                        mainHandler.postDelayed({
-                            if (isUserWantingToListen && com.personal.friday.telephony.FridayTelephonyManager.isProxyActive) {
-                                doStartListening()
-                            }
-                        }, 400)
                         return
                     }
 
@@ -190,7 +165,7 @@ class SpeechManager(
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     if (!matches.isNullOrEmpty() && matches[0].isNotBlank()) {
                         Log.d("SpeechManager", "Recognized voice: ${matches[0]}")
-                        onResult(matches[0])
+                        onResult(matches[0], matches.drop(1))
                     } else {
                         onError("Sir, audio clear nahi tha.")
                     }

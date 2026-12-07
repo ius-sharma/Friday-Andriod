@@ -90,6 +90,7 @@ class FridayUnlockReceiver : BroadcastReceiver() {
 
                 // Reschedule daily Bio-Fuel meal alarms
                 com.personal.friday.meals.FridayMealScheduler.scheduleAllMeals(context)
+                FridayAlarmReceiver.restoreAll(context)
 
                 if (wasEnabled && !FridayOverlayService.isRunning) {
                     try {

@@ -186,7 +186,7 @@ object FridayActionExecutor {
     private fun findApp(context: Context, spokenName: String): Pair<String, String>? {
         val name = spokenName.lowercase().trim()
         if (name.length < 2) return null
-        val known = KNOWN_APP_ALIASES[name]
+        val known = KNOWN_APP_ALIASES[name].let { if (it == "com.whatsapp") WhatsApp.installed(context) else it }
         if (known != null && context.packageManager.getLaunchIntentForPackage(known) != null) {
             return known to FridayDetoxManager.appName(context, known)
         }
@@ -212,11 +212,11 @@ object FridayActionExecutor {
         if (isProxyRequest) {
             val service = com.personal.friday.FridayOverlayService.instance
             return if (service != null) {
-                service.startCallProxyMode()
+                service.answerCallByMessage()
                 ActionResult(
                     success = true,
-                    ttsMessage = "", // Do not speak a local response so intro plays cleanly through in-call path
-                    whisperMessage = "Friday is taking the call"
+                    ttsMessage = "",
+                    whisperMessage = ""
                 )
             } else {
                 ActionResult(
@@ -278,7 +278,6 @@ object FridayActionExecutor {
                 lower.matches(Regex("""^(?:friday\s+)?(?:call\s+(?:cut\s*karo|kaat\s*do|end\s*karo|disconnect\s*karo)|end\s+call|disconnect\s+call|hang\s*up)$"""))
         if (isEndRequest) {
             val success = com.personal.friday.telephony.FridayTelephonyManager.endCall(context)
-            com.personal.friday.FridayOverlayService.instance?.stopCallProxyMode()
             return ActionResult(
                 success = true,
                 ttsMessage = if (success) "Call disconnect kar diya hai, Sir." else "Call end request bhej di hai, Sir.",
@@ -286,27 +285,9 @@ object FridayActionExecutor {
             )
         }
 
-        // 4. Dial Out / Make Call:
-        // "call Rahul", "call 9876543210", "Rahul ko call lagao", "Mummy ko call karo", "Papa ko phone lagao"
-        val callRegexes = listOf(
-            Regex("""^(?:friday\s+)?call\s+(?:to\s+)?([a-zA-Z0-9+\s]+)$"""),
-            Regex("""^(?:friday\s+)?([a-zA-Z0-9+\s]+?)\s+ko\s+(?:call|phone)\s+(?:lagao|karo|laga\s*do)$"""),
-            Regex("""^(?:friday\s+)?(?:phone|call)\s+(?:karo|lagao|laga\s*do)\s+([a-zA-Z0-9+\s]+)$""")
-        )
-
-        for (regex in callRegexes) {
-            val m = regex.find(lower)
-            if (m != null) {
-                val target = m.groupValues[1].trim()
-                if (target == "word" || target == "settings" || target == "proxy" || target == "record" || target == "karo" || target == "lagao") continue
-
-                val (ok, msg) = com.personal.friday.telephony.FridayTelephonyManager.makeCall(context, target)
-                return ActionResult(
-                    success = ok,
-                    ttsMessage = msg,
-                    whisperMessage = if (ok) "Calling: $target" else "Call failed"
-                )
-            }
+        // 5. Call someone. The overlay asks or announces who it is, so there is nothing to say here.
+        if (com.personal.friday.FridayOverlayService.instance?.startCall(lower) == true) {
+            return ActionResult(success = true, ttsMessage = "", whisperMessage = "")
         }
 
         return null
@@ -723,6 +704,7 @@ object FridayActionExecutor {
 
         // 2. Check Static Aliases Map
         val knownPkg = KNOWN_APP_ALIASES[cleanedTarget]
+            .let { if (it == "com.whatsapp") WhatsApp.installed(context) ?: it else it }
         if (knownPkg != null) {
             return launchPackage(context, knownPkg, cleanedTarget)
         }
