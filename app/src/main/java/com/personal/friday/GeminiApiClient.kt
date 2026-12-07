@@ -108,13 +108,19 @@ class GeminiApiClient(
         - If the screen is black, blank, or mundane home screen, reply PASS.
     """.trimIndent()
 
-    // Multi-model resilience: verified ultra-fast multimodal models
+    // Tried in order, fastest first. Gemini 1.5 and 2.0 are shut down, do not add them back.
+    // Current list: https://ai.google.dev/gemini-api/docs/deprecations
     private val candidateModels = listOf(
-        "gemini-1.5-flash",
-        "gemini-1.5-flash-8b",
-        "gemini-2.0-flash",
-        "gemini-1.5-pro"
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "gemini-3.6-flash",
+        "gemini-3.5-flash",
+        "gemini-flash-lite-latest"
     )
+
+    // Thinking tokens count towards maxOutputTokens, so short replies need minimal thinking
+    // or they can come back empty.
+    private val minimalThinking = JSONObject().put("thinkingLevel", "minimal")
 
     suspend fun generateQuickTextRemark(prompt: String): Result<String> = withContext(Dispatchers.IO) {
         val apiKey = apiKeyProvider()
@@ -133,7 +139,8 @@ class GeminiApiClient(
                 put("contents", JSONArray().put(contentObject))
                 put("generationConfig", JSONObject().apply {
                     put("temperature", 0.7)
-                    put("maxOutputTokens", 60)
+                    put("maxOutputTokens", 200)
+                    put("thinkingConfig", minimalThinking)
                 })
             }
 
@@ -389,7 +396,8 @@ class GeminiApiClient(
                 put("systemInstruction", systemInstructionObj)
                 put("generationConfig", JSONObject().apply {
                     put("temperature", 0.4)
-                    put("maxOutputTokens", 65)
+                    put("maxOutputTokens", 200)
+                    put("thinkingConfig", minimalThinking)
                 })
             }
 

@@ -93,7 +93,7 @@
                          ▼
                [ GeminiApiClient ]
           Multi-Model Multimodal Engine
-       (gemini-2.5-flash / flash-lite / pro)
+       (gemini-3.5-flash-lite / 3.1 / 3.6)
                          │
                          ▼
         ┌───────────────────────────────────┐
