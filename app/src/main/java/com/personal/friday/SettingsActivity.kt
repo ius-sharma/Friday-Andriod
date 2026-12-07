@@ -12,16 +12,16 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
-import android.widget.Button
 import android.widget.EditText
-import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.switchmaterial.SwitchMaterial
+import com.personal.friday.detox.FridayDetoxManager
 import com.personal.friday.meals.FridayMealScheduler
 import com.personal.friday.meals.MealDialogueGenerator
 import java.util.Calendar
@@ -29,38 +29,16 @@ import java.util.Locale
 
 class SettingsActivity : AppCompatActivity() {
 
-    private lateinit var btnBack: ImageButton
-    private lateinit var tvOverlayPermissionStatus: TextView
-    private lateinit var tvMicPermissionStatus: TextView
-    private lateinit var tvAccessibilityPermissionStatus: TextView
-    private lateinit var tvTelephonyPermissionStatus: TextView
-    private lateinit var tvBatteryOptimizationStatus: TextView
-    private lateinit var btnDisableBatteryRestrictions: TextView
+    private lateinit var tvPermissionSummary: TextView
 
-    // Bento Summary Tiles
-    private lateinit var tileBioFuel: View
-    private lateinit var tvTileBioFuelStatus: TextView
-    private lateinit var tvTileBioFuelSummary: TextView
+    private lateinit var rowVoiceMorning: SettingRow
+    private lateinit var rowEdithDetox: SettingRow
+    private lateinit var rowCalls: SettingRow
+    private lateinit var rowMeals: SettingRow
+    private lateinit var rowApiKey: SettingRow
+    private lateinit var rowProfile: SettingRow
 
-    private lateinit var tileCallProxy: View
-    private lateinit var tvTileCallProxyStatus: TextView
-    private lateinit var tvTileCallProxySummary: TextView
-
-    private lateinit var tileAppSentry: View
-    private lateinit var tvTileAppSentryStatus: TextView
-    private lateinit var tvTileAppSentrySummary: TextView
-
-    private lateinit var tileVoiceMorning: View
-    private lateinit var tvTileVoiceMorningStatus: TextView
-    private lateinit var tvTileVoiceMorningSummary: TextView
-
-    private lateinit var tileApiKey: View
-    private lateinit var tvTileApiKeyStatus: TextView
-    private lateinit var tvTileApiKeySummary: TextView
-
-    private lateinit var tilePersonalContext: View
-    private lateinit var tvTileContextStatus: TextView
-    private lateinit var tvTileContextSummary: TextView
+    private val prefs by lazy { getSharedPreferences("friday_prefs", Context.MODE_PRIVATE) }
 
     private val overlayPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -97,480 +75,231 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun initViews() {
-        btnBack = findViewById(R.id.btnBack)
-        btnBack.setOnClickListener { finish() }
+        findViewById<View>(R.id.btnBack).setOnClickListener { finish() }
+        tvPermissionSummary = findViewById(R.id.tvPermissionSummary)
 
-        tvOverlayPermissionStatus = findViewById(R.id.tvOverlayPermissionStatus)
-        tvMicPermissionStatus = findViewById(R.id.tvMicPermissionStatus)
-        tvAccessibilityPermissionStatus = findViewById(R.id.tvAccessibilityPermissionStatus)
-        tvTelephonyPermissionStatus = findViewById(R.id.tvTelephonyPermissionStatus)
-        tvBatteryOptimizationStatus = findViewById(R.id.tvBatteryOptimizationStatus)
-        btnDisableBatteryRestrictions = findViewById(R.id.btnDisableBatteryRestrictions)
+        rowVoiceMorning = SettingRow(R.id.rowVoiceMorning, "Voice and morning", R.drawable.ic_sys_voice) { showVoiceMorningSheet() }
+        rowEdithDetox = SettingRow(R.id.rowEdithDetox, "Edith and detox", R.drawable.ic_sys_edith) { showEdithDetoxSheet() }
+        rowCalls = SettingRow(R.id.rowCalls, "Calls", R.drawable.ic_set_call) { showCallsSheet() }
+        rowMeals = SettingRow(R.id.rowMeals, "Meals", R.drawable.ic_set_meals) { showMealsSheet() }
+        rowApiKey = SettingRow(R.id.rowApiKey, "Gemini key", R.drawable.ic_set_key) { showApiKeySheet() }
+        rowProfile = SettingRow(R.id.rowProfile, "About you", R.drawable.ic_set_person) { showProfileSheet() }
 
-        tileBioFuel = findViewById(R.id.tileBioFuel)
-        tvTileBioFuelStatus = findViewById(R.id.tvTileBioFuelStatus)
-        tvTileBioFuelSummary = findViewById(R.id.tvTileBioFuelSummary)
-
-        tileCallProxy = findViewById(R.id.tileCallProxy)
-        tvTileCallProxyStatus = findViewById(R.id.tvTileCallProxyStatus)
-        tvTileCallProxySummary = findViewById(R.id.tvTileCallProxySummary)
-
-        tileAppSentry = findViewById(R.id.tileAppSentry)
-        tvTileAppSentryStatus = findViewById(R.id.tvTileAppSentryStatus)
-        tvTileAppSentrySummary = findViewById(R.id.tvTileAppSentrySummary)
-
-        tileVoiceMorning = findViewById(R.id.tileVoiceMorning)
-        tvTileVoiceMorningStatus = findViewById(R.id.tvTileVoiceMorningStatus)
-        tvTileVoiceMorningSummary = findViewById(R.id.tvTileVoiceMorningSummary)
-
-        tileApiKey = findViewById(R.id.tileApiKey)
-        tvTileApiKeyStatus = findViewById(R.id.tvTileApiKeyStatus)
-        tvTileApiKeySummary = findViewById(R.id.tvTileApiKeySummary)
-
-        tilePersonalContext = findViewById(R.id.tilePersonalContext)
-        tvTileContextStatus = findViewById(R.id.tvTileContextStatus)
-        tvTileContextSummary = findViewById(R.id.tvTileContextSummary)
-
-        // Permission click listeners
-        tvOverlayPermissionStatus.setOnClickListener {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
-                val intent = Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:$packageName")
-                )
-                overlayPermissionLauncher.launch(intent)
-            }
+        bindPermission(R.id.permOverlay, "Show over other apps") {
+            overlayPermissionLauncher.launch(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            )
         }
-
-        tvMicPermissionStatus.setOnClickListener {
-            if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        bindPermission(R.id.permMic, "Microphone") {
+            if (!isGranted(android.Manifest.permission.RECORD_AUDIO)) {
                 micPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
             }
         }
-
-        tvAccessibilityPermissionStatus.setOnClickListener {
-            val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-            startActivity(intent)
-            Toast.makeText(this, "Sir, enable 'Friday' in Installed/Downloaded Apps for Auto-Typing.", Toast.LENGTH_LONG).show()
+        bindPermission(R.id.permAccessibility, "Accessibility") {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            toast("Find Friday under installed apps")
         }
+        bindPermission(R.id.permPhone, "Phone and contacts") { requestTelephonyPermissions() }
+        bindPermission(R.id.permUsage, "Usage access") { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+        bindPermission(R.id.permBattery, "Run in background") { openBatterySettings() }
+    }
 
-        tvTelephonyPermissionStatus.setOnClickListener {
-            requestTelephonyPermissions()
-        }
+    private fun bindPermission(id: Int, name: String, onClick: () -> Unit) {
+        val row = findViewById<View>(id)
+        row.findViewById<TextView>(R.id.tvPermissionName).text = name
+        row.setOnClickListener { onClick() }
+    }
 
-        btnDisableBatteryRestrictions.setOnClickListener {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                try {
-                    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                        data = Uri.parse("package:$packageName")
-                    }
-                    startActivity(intent)
-                } catch (e: Exception) {
-                    try {
-                        val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                        startActivity(intent)
-                    } catch (_: Exception) {
-                        Toast.makeText(this, "Sir, please set Friday to 'Unrestricted' battery in Settings", Toast.LENGTH_LONG).show()
-                    }
-                }
+    private fun openBatterySettings() {
+        try {
+            startActivity(
+                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
+            )
+        } catch (e: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            } catch (_: Exception) {
+                toast("Set Friday's battery use to unrestricted in phone settings")
             }
         }
-
-        // Bento Summary Tiles Click Listeners -> Slide-up Bottom Sheets
-        tileBioFuel.setOnClickListener { showBioFuelBottomSheet() }
-        tileCallProxy.setOnClickListener { showCallProxyBottomSheet() }
-        tileAppSentry.setOnClickListener { showAppSentryBottomSheet() }
-        tileVoiceMorning.setOnClickListener { showVoiceMorningBottomSheet() }
-        tileApiKey.setOnClickListener { showApiKeyBottomSheet() }
-        tilePersonalContext.setOnClickListener { showPersonalContextBottomSheet() }
     }
+
+    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+
+    private fun isGranted(permission: String) =
+        ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+    private fun isOn(key: String) = prefs.getBoolean(key, true)
+
+    private fun mealTime(meal: Meal) = prefs.getString(meal.prefKey, meal.defaultTime) ?: meal.defaultTime
 
     private fun updateAllTileSummaries() {
-        val prefs = getSharedPreferences("friday_prefs", Context.MODE_PRIVATE)
-
-        // 1. Bio-Fuel
-        val isBioFuel = prefs.getBoolean(FridayMealScheduler.PREF_MEAL_ENABLED, true)
-        val bTime = prefs.getString(FridayMealScheduler.PREF_BREAKFAST_TIME, FridayMealScheduler.DEFAULT_BREAKFAST) ?: FridayMealScheduler.DEFAULT_BREAKFAST
-        val bCheckTime = prefs.getString(FridayMealScheduler.PREF_BREAKFAST_CHECK_TIME, FridayMealScheduler.DEFAULT_BREAKFAST_CHECK) ?: FridayMealScheduler.DEFAULT_BREAKFAST_CHECK
-        val lTime = prefs.getString(FridayMealScheduler.PREF_LUNCH_TIME, FridayMealScheduler.DEFAULT_LUNCH) ?: FridayMealScheduler.DEFAULT_LUNCH
-        val sTime = prefs.getString(FridayMealScheduler.PREF_SNACKS_TIME, FridayMealScheduler.DEFAULT_SNACKS) ?: FridayMealScheduler.DEFAULT_SNACKS
-        val dTime = prefs.getString(FridayMealScheduler.PREF_DINNER_TIME, FridayMealScheduler.DEFAULT_DINNER) ?: FridayMealScheduler.DEFAULT_DINNER
-
-        if (isBioFuel) {
-            tvTileBioFuelStatus.text = "ONLINE • 5 SLOTS"
-            tvTileBioFuelStatus.setTextColor(getColor(R.color.stark_gold))
-            tvTileBioFuelSummary.text = "$bTime Nashta • $bCheckTime Check • $lTime Lunch • $sTime Snacks • $dTime Dinner"
-        } else {
-            tvTileBioFuelStatus.text = "STANDBY (DISABLED)"
-            tvTileBioFuelStatus.setTextColor(getColor(R.color.stark_text_dim))
-            tvTileBioFuelSummary.text = "Meal alerts paused. Tap to enable."
+        rowVoiceMorning.state = when {
+            isOn("wakeword_enabled") && isOn("morning_greeting_enabled") -> "Wake word and morning greeting on"
+            isOn("wakeword_enabled") -> "Wake word on"
+            isOn("morning_greeting_enabled") -> "Morning greeting on"
+            else -> "Off"
         }
 
-        // 2. Call Proxy
-        val hasCall = ContextCompat.checkSelfPermission(this, android.Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
-        if (hasCall) {
-            tvTileCallProxyStatus.text = "ACTIVE • VOICE AGENT"
-            tvTileCallProxyStatus.setTextColor(getColor(R.color.stark_gold))
-            tvTileCallProxySummary.text = "Auto-answers calls, speakerphone audio bridge, barge-in & briefing"
-        } else {
-            tvTileCallProxyStatus.text = "PERMISSION NEEDED"
-            tvTileCallProxyStatus.setTextColor(getColor(R.color.stark_red))
-            tvTileCallProxySummary.text = "Tap to grant telephony permissions for in-call assistance"
-        }
+        val guards = listOfNotNull(
+            "Edith".takeIf { isOn("overwatch_enabled") },
+            "reel guard".takeIf { isOn("doomscroll_enabled") },
+            "detox".takeIf { FridayDetoxManager.isDetoxEnabled(this) }
+        )
+        rowEdithDetox.state =
+            if (guards.isEmpty()) "Off" else "${guards.joinToString(", ").replaceFirstChar { it.uppercase() }} on"
 
-        // 3. App Sentry
-        val isOverwatch = prefs.getBoolean("overwatch_enabled", true)
-        val isDoomscroll = prefs.getBoolean("doomscroll_enabled", true)
-        val overwatchStr = if (isOverwatch) "Overwatch ON" else "Overwatch OFF"
-        val doomscrollStr = if (isDoomscroll) "15M Reel Limit" else "Limit OFF"
-        tvTileAppSentryStatus.text = "$overwatchStr • $doomscrollStr".uppercase()
-        tvTileAppSentryStatus.setTextColor(if (isOverwatch || isDoomscroll) getColor(R.color.stark_gold) else getColor(R.color.stark_text_dim))
-        tvTileAppSentrySummary.text = "Auto screen context inspection on app launch + social media intervention"
+        rowCalls.state = if (hasPhoneAccess()) "Friday can dial, answer and take messages" else "Needs phone access"
 
-        // 4. Voice & Morning
-        val isWakeWord = prefs.getBoolean("wakeword_enabled", true)
-        val isMorning = prefs.getBoolean("morning_greeting_enabled", true)
-        val wakeStr = if (isWakeWord) "Wake Word ON" else "Wake Word OFF"
-        val morningStr = if (isMorning) "5-11 AM Briefing" else "Briefing OFF"
-        tvTileVoiceMorningStatus.text = "$wakeStr • $morningStr".uppercase()
-        tvTileVoiceMorningStatus.setTextColor(if (isWakeWord || isMorning) getColor(R.color.stark_gold) else getColor(R.color.stark_text_dim))
-        tvTileVoiceMorningSummary.text = "Say 'Friday' or 'Hey Friday' hotword & first daily unlock greeting"
+        rowMeals.state =
+            if (isOn(FridayMealScheduler.PREF_MEAL_ENABLED)) MEALS.joinToString("  ") { mealTime(it) } else "Off"
 
-        // 5. API Key
-        val apiKey = prefs.getString("gemini_api_key", "")
-        if (!apiKey.isNullOrBlank()) {
-            tvTileApiKeyStatus.text = "CONFIGURED (SECURE)"
-            tvTileApiKeyStatus.setTextColor(getColor(R.color.stark_cyan))
-            tvTileApiKeySummary.text = "Gemini 2.5 Flash Cloud Brain active for vision and reasoning"
-        } else {
-            tvTileApiKeyStatus.text = "NOT SET (TAP TO CONFIGURE)"
-            tvTileApiKeyStatus.setTextColor(getColor(R.color.stark_red))
-            tvTileApiKeySummary.text = "Tap to enter Gemini API key for smart multimodal analysis"
-        }
+        rowApiKey.state =
+            if (prefs.getString("gemini_api_key", "").isNullOrBlank()) "Not set, Friday can't answer without it" else "Saved"
 
-        // 6. Personal Context
-        val userContext = prefs.getString("user_personal_context", "")
-        if (!userContext.isNullOrBlank()) {
-            tvTileContextStatus.text = "PROFILE LOCKED IN STORAGE"
-            tvTileContextStatus.setTextColor(getColor(R.color.stark_gold))
-            val preview = userContext.lines().firstOrNull { it.isNotBlank() } ?: "Custom profile active"
-            tvTileContextSummary.text = preview
-        } else {
-            tvTileContextStatus.text = "NO CONTEXT CONFIGURED"
-            tvTileContextStatus.setTextColor(getColor(R.color.stark_text_dim))
-            tvTileContextSummary.text = "Tap to train Friday on your habits, targets, and communication rules"
-        }
+        rowProfile.state = prefs.getString("user_personal_context", "").orEmpty()
+            .lines().firstOrNull { it.isNotBlank() } ?: "Tell Friday about your goals and tone"
     }
 
-    // ==========================================
-    // SLIDE-UP BOTTOM SHEETS
-    // ==========================================
+    // --- Sheets ---
 
-    private fun showBioFuelBottomSheet() {
+    private fun openSheet(layout: Int): Pair<BottomSheetDialog, View> {
         val dialog = BottomSheetDialog(this, R.style.Theme_Friday_BottomSheetDialog)
-        val sheetView = layoutInflater.inflate(R.layout.sheet_bio_fuel, null)
-        dialog.setContentView(sheetView)
-
-        val prefs = getSharedPreferences("friday_prefs", Context.MODE_PRIVATE)
-
-        val switchBioFuel = sheetView.findViewById<SwitchMaterial>(R.id.switchBioFuelSheet)
-        val tvBioFuelState = sheetView.findViewById<TextView>(R.id.tvBioFuelSheetState)
-
-        val rowBreakfastTime = sheetView.findViewById<View>(R.id.rowBreakfastTimeSheet)
-        val tvBreakfastTime = sheetView.findViewById<TextView>(R.id.tvBreakfastTimeSheet)
-        val rowBreakfastCheckTime = sheetView.findViewById<View>(R.id.rowBreakfastCheckTimeSheet)
-        val tvBreakfastCheckTime = sheetView.findViewById<TextView>(R.id.tvBreakfastCheckTimeSheet)
-        val rowLunchTime = sheetView.findViewById<View>(R.id.rowLunchTimeSheet)
-        val tvLunchTime = sheetView.findViewById<TextView>(R.id.tvLunchTimeSheet)
-        val rowSnacksTime = sheetView.findViewById<View>(R.id.rowSnacksTimeSheet)
-        val tvSnacksTime = sheetView.findViewById<TextView>(R.id.tvSnacksTimeSheet)
-        val rowDinnerTime = sheetView.findViewById<View>(R.id.rowDinnerTimeSheet)
-        val tvDinnerTime = sheetView.findViewById<TextView>(R.id.tvDinnerTimeSheet)
-        val btnTestBioFuelAlert = sheetView.findViewById<Button>(R.id.btnTestBioFuelSheet)
-
-        val isBioFuelEnabled = prefs.getBoolean(FridayMealScheduler.PREF_MEAL_ENABLED, true)
-        switchBioFuel.isChecked = isBioFuelEnabled
-        tvBioFuelState.text = if (isBioFuelEnabled) "ONLINE • 5 DAILY ALERTS" else "Status: STANDBY (Disabled)"
-        tvBioFuelState.setTextColor(if (isBioFuelEnabled) getColor(R.color.stark_gold) else getColor(R.color.stark_text_dim))
-
-        tvBreakfastTime.text = prefs.getString(FridayMealScheduler.PREF_BREAKFAST_TIME, FridayMealScheduler.DEFAULT_BREAKFAST)
-        tvBreakfastCheckTime.text = prefs.getString(FridayMealScheduler.PREF_BREAKFAST_CHECK_TIME, FridayMealScheduler.DEFAULT_BREAKFAST_CHECK)
-        tvLunchTime.text = prefs.getString(FridayMealScheduler.PREF_LUNCH_TIME, FridayMealScheduler.DEFAULT_LUNCH)
-        tvSnacksTime.text = prefs.getString(FridayMealScheduler.PREF_SNACKS_TIME, FridayMealScheduler.DEFAULT_SNACKS)
-        tvDinnerTime.text = prefs.getString(FridayMealScheduler.PREF_DINNER_TIME, FridayMealScheduler.DEFAULT_DINNER)
-
-        switchBioFuel.setOnCheckedChangeListener { _, isChecked ->
-            prefs.edit().putBoolean(FridayMealScheduler.PREF_MEAL_ENABLED, isChecked).apply()
-            tvBioFuelState.text = if (isChecked) "ONLINE • 5 DAILY ALERTS" else "Status: STANDBY (Disabled)"
-            tvBioFuelState.setTextColor(if (isChecked) getColor(R.color.stark_gold) else getColor(R.color.stark_text_dim))
-            if (isChecked) {
-                FridayMealScheduler.scheduleAllMeals(this)
-                Toast.makeText(this, "Bio-Fuel Sentry active. Meal alerts set, Sir.", Toast.LENGTH_SHORT).show()
-            } else {
-                FridayMealScheduler.cancelAllMeals(this)
-                Toast.makeText(this, "Bio-Fuel Sentry paused, Sir.", Toast.LENGTH_SHORT).show()
-            }
-            updateAllTileSummaries()
-        }
-
-        rowBreakfastTime.setOnClickListener {
-            showMealTimePicker(MealDialogueGenerator.MEAL_BREAKFAST, tvBreakfastTime, FridayMealScheduler.PREF_BREAKFAST_TIME)
-        }
-        rowBreakfastCheckTime.setOnClickListener {
-            showMealTimePicker(MealDialogueGenerator.MEAL_BREAKFAST_CHECK, tvBreakfastCheckTime, FridayMealScheduler.PREF_BREAKFAST_CHECK_TIME)
-        }
-        rowLunchTime.setOnClickListener {
-            showMealTimePicker(MealDialogueGenerator.MEAL_LUNCH, tvLunchTime, FridayMealScheduler.PREF_LUNCH_TIME)
-        }
-        rowSnacksTime.setOnClickListener {
-            showMealTimePicker(MealDialogueGenerator.MEAL_SNACKS, tvSnacksTime, FridayMealScheduler.PREF_SNACKS_TIME)
-        }
-        rowDinnerTime.setOnClickListener {
-            showMealTimePicker(MealDialogueGenerator.MEAL_DINNER, tvDinnerTime, FridayMealScheduler.PREF_DINNER_TIME)
-        }
-
-        btnTestBioFuelAlert.setOnClickListener {
-            triggerTestMealAlert()
-        }
-
-        dialog.setOnDismissListener {
-            updateAllTileSummaries()
-        }
+        val view = layoutInflater.inflate(layout, null)
+        dialog.setContentView(view)
+        dialog.behavior.skipCollapsed = true
+        dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        dialog.setOnDismissListener { updateAllTileSummaries() }
         dialog.show()
+        return dialog to view
     }
 
-    private fun showCallProxyBottomSheet() {
-        val dialog = BottomSheetDialog(this, R.style.Theme_Friday_BottomSheetDialog)
-        val sheetView = layoutInflater.inflate(R.layout.sheet_call_proxy, null)
-        dialog.setContentView(sheetView)
+    /** Binds a switch row. [onToggle] stores and applies the new value. */
+    private fun bindSwitch(
+        sheet: View, id: Int, name: String, icon: Int, onState: String,
+        isEnabled: () -> Boolean, onToggle: (Boolean) -> Unit
+    ) {
+        val row = SystemRow(sheet.findViewById(id), name, icon)
+        fun refresh() = isEnabled().let { row.show(it, it, if (it) onState else "Off") }
+        refresh()
+        row.root.setOnClickListener {
+            onToggle(!isEnabled())
+            refresh()
+        }
+    }
 
-        val btnTelephonyPerm = sheetView.findViewById<Button>(R.id.btnTelephonyPermSheet)
-        val btnTestCallProxy = sheetView.findViewById<Button>(R.id.btnTestCallProxyIntroSheet)
+    private fun savePref(key: String, enabled: Boolean) = prefs.edit().putBoolean(key, enabled).apply()
 
-        btnTelephonyPerm.setOnClickListener {
+    private fun notifyService(serviceAction: String, extra: String, enabled: Boolean) {
+        if (!FridayOverlayService.isRunning) return
+        startService(Intent(this, FridayOverlayService::class.java).apply {
+            action = serviceAction
+            putExtra(extra, enabled)
+        })
+    }
+
+    private fun showVoiceMorningSheet() {
+        val (_, sheet) = openSheet(R.layout.sheet_voice_morning)
+        bindSwitch(sheet, R.id.rowWakeWord, "Wake word", R.drawable.ic_sys_voice, "Say “Friday” or “Hey Friday”",
+            { isOn("wakeword_enabled") }) { on ->
+            savePref("wakeword_enabled", on)
+            notifyService(FridayOverlayService.ACTION_UPDATE_WAKEWORD, FridayOverlayService.EXTRA_WAKEWORD_ENABLED, on)
+        }
+        bindSwitch(sheet, R.id.rowMorning, "Morning greeting", R.drawable.ic_set_morning, "First unlock, 5 am to noon",
+            { isOn("morning_greeting_enabled") }) { on ->
+            savePref("morning_greeting_enabled", on)
+        }
+        sheet.findViewById<View>(R.id.btnTestMorning).setOnClickListener {
+            val service = FridayOverlayService.instance
+            if (service != null) service.checkAndTriggerMorningGreeting(isManualTest = true) else toast("Start Friday first, Sir")
+        }
+    }
+
+    private fun showEdithDetoxSheet() {
+        val (_, sheet) = openSheet(R.layout.sheet_app_sentry)
+        bindSwitch(sheet, R.id.rowEdithSheet, "Edith", R.drawable.ic_sys_edith, "Watches the screen and comments",
+            { isOn("overwatch_enabled") }) { on ->
+            savePref("overwatch_enabled", on)
+            notifyService(FridayOverlayService.ACTION_UPDATE_OVERWATCH, FridayOverlayService.EXTRA_OVERWATCH_ENABLED, on)
+        }
+        bindSwitch(sheet, R.id.rowReelsSheet, "Reel guard", R.drawable.ic_sys_reels, "Speaks up after 10 reels",
+            { isOn("doomscroll_enabled") }) { on ->
+            savePref("doomscroll_enabled", on)
+            notifyService(FridayOverlayService.ACTION_UPDATE_DOOMSCROLL, FridayOverlayService.EXTRA_DOOMSCROLL_ENABLED, on)
+        }
+        bindSwitch(sheet, R.id.rowDetoxSheet, "Instagram detox", R.drawable.ic_sys_detox, "10 min, then locked for 5 hours",
+            { FridayDetoxManager.isDetoxEnabled(this) }) { on ->
+            FridayDetoxManager.setDetoxEnabled(this, on)
+        }
+    }
+
+    private fun showCallsSheet() {
+        val (dialog, sheet) = openSheet(R.layout.sheet_call_proxy)
+        val btnPhoneAccess = sheet.findViewById<View>(R.id.btnPhoneAccess)
+        btnPhoneAccess.visibility = if (hasPhoneAccess()) View.GONE else View.VISIBLE
+        btnPhoneAccess.setOnClickListener {
+            dialog.dismiss()
             requestTelephonyPermissions()
         }
-
-        btnTestCallProxy.setOnClickListener {
+        sheet.findViewById<View>(R.id.btnTestIntro).setOnClickListener {
             val introText = "Hello! Main Ayush Sir ki AI Personal Assistant Friday hoon. Sir abhi available nahi hain. Kya aap mujhe bata sakte hain kya zaroori kaam hai?"
-            FridayOverlayService.instance?.let { service ->
+            val service = FridayOverlayService.instance
+            if (service != null) {
                 service.pulseBubbleGlow()
-                service.showWhisper("🤖 Friday: \"$introText\"", 6000L)
                 service.ttsManager.speak(introText)
-            } ?: run {
+            } else {
                 val tts = TtsManager(this)
-                tts.speak(introText)
+                tts.onReadyListener = { tts.speak(introText) }
             }
-            Toast.makeText(this, "🤖 Call Proxy Intro tested, Sir!", Toast.LENGTH_SHORT).show()
         }
-
-        dialog.show()
     }
 
-    private fun showAppSentryBottomSheet() {
-        val dialog = BottomSheetDialog(this, R.style.Theme_Friday_BottomSheetDialog)
-        val sheetView = layoutInflater.inflate(R.layout.sheet_app_sentry, null)
-        dialog.setContentView(sheetView)
-
-        val prefs = getSharedPreferences("friday_prefs", Context.MODE_PRIVATE)
-
-        val switchOverwatch = sheetView.findViewById<SwitchMaterial>(R.id.switchOverwatchSheet)
-        val tvOverwatchState = sheetView.findViewById<TextView>(R.id.tvOverwatchSheetState)
-        val switchDoomscroll = sheetView.findViewById<SwitchMaterial>(R.id.switchDoomscrollSheet)
-        val tvDoomscrollState = sheetView.findViewById<TextView>(R.id.tvDoomscrollSheetState)
-        val tvUsageAccessPrompt = sheetView.findViewById<TextView>(R.id.tvUsageAccessPromptSheet)
-
-        val isOverwatchEnabled = prefs.getBoolean("overwatch_enabled", true)
-        switchOverwatch.isChecked = isOverwatchEnabled
-        tvOverwatchState.text = if (isOverwatchEnabled) "Status: ACTIVE (Inspection on app launch)" else "Status: DISABLED (Paused)"
-        tvOverwatchState.setTextColor(if (isOverwatchEnabled) getColor(R.color.stark_cyan) else getColor(R.color.stark_text_dim))
-
-        switchOverwatch.setOnCheckedChangeListener { _, isChecked ->
-            prefs.edit().putBoolean("overwatch_enabled", isChecked).apply()
-            tvOverwatchState.text = if (isChecked) "Status: ACTIVE (Inspection on app launch)" else "Status: DISABLED (Paused)"
-            tvOverwatchState.setTextColor(if (isChecked) getColor(R.color.stark_cyan) else getColor(R.color.stark_text_dim))
-            if (FridayOverlayService.isRunning) {
-                val updateIntent = Intent(this, FridayOverlayService::class.java).apply {
-                    action = FridayOverlayService.ACTION_UPDATE_OVERWATCH
-                    putExtra(FridayOverlayService.EXTRA_OVERWATCH_ENABLED, isChecked)
-                }
-                startService(updateIntent)
-            }
-            updateAllTileSummaries()
+    private fun showMealsSheet() {
+        val (_, sheet) = openSheet(R.layout.sheet_bio_fuel)
+        bindSwitch(sheet, R.id.rowMealsToggle, "Meal reminders", R.drawable.ic_set_meals, "5 a day",
+            { isOn(FridayMealScheduler.PREF_MEAL_ENABLED) }) { on ->
+            savePref(FridayMealScheduler.PREF_MEAL_ENABLED, on)
+            if (on) FridayMealScheduler.scheduleAllMeals(this) else FridayMealScheduler.cancelAllMeals(this)
         }
-
-        val isDoomscrollEnabled = prefs.getBoolean("doomscroll_enabled", true)
-        switchDoomscroll.isChecked = isDoomscrollEnabled
-        tvDoomscrollState.text = if (isDoomscrollEnabled) "Status: ACTIVE • Intervenes after 15 mins" else "Status: DISABLED (Paused)"
-        tvDoomscrollState.setTextColor(if (isDoomscrollEnabled) getColor(R.color.stark_cyan) else getColor(R.color.stark_text_dim))
-
-        switchDoomscroll.setOnCheckedChangeListener { _, isChecked ->
-            prefs.edit().putBoolean("doomscroll_enabled", isChecked).apply()
-            tvDoomscrollState.text = if (isChecked) "Status: ACTIVE • Intervenes after 15 mins" else "Status: DISABLED (Paused)"
-            tvDoomscrollState.setTextColor(if (isChecked) getColor(R.color.stark_cyan) else getColor(R.color.stark_text_dim))
-            if (FridayOverlayService.isRunning) {
-                val updateIntent = Intent(this, FridayOverlayService::class.java).apply {
-                    action = FridayOverlayService.ACTION_UPDATE_DOOMSCROLL
-                    putExtra(FridayOverlayService.EXTRA_DOOMSCROLL_ENABLED, isChecked)
-                }
-                startService(updateIntent)
-            }
-            updateAllTileSummaries()
+        MEALS.forEach { meal ->
+            val row = sheet.findViewById<View>(meal.rowId)
+            val tvTime = row.findViewById<TextView>(R.id.tvPermissionState)
+            row.findViewById<TextView>(R.id.tvPermissionName).text = MealDialogueGenerator.getMealDisplayName(meal.type)
+            tvTime.text = mealTime(meal)
+            tvTime.setTextColor(getColor(R.color.friday_text))
+            row.setOnClickListener { showMealTimePicker(meal.type, tvTime, meal.prefKey) }
         }
-
-        val switchDetox = sheetView.findViewById<SwitchMaterial>(R.id.switchDetoxSheet)
-        val tvDetoxState = sheetView.findViewById<TextView>(R.id.tvDetoxSheetState)
-        val isDetoxEnabled = prefs.getBoolean("detox_enabled", true)
-        switchDetox.isChecked = isDetoxEnabled
-        tvDetoxState.text = if (isDetoxEnabled) "Status: ACTIVE • 10m Instagram Quota (5h cooldown)" else "Status: DISABLED (Paused)"
-        tvDetoxState.setTextColor(if (isDetoxEnabled) getColor(R.color.stark_cyan) else getColor(R.color.stark_text_dim))
-
-        switchDetox.setOnCheckedChangeListener { _, isChecked ->
-            prefs.edit().putBoolean("detox_enabled", isChecked).apply()
-            tvDetoxState.text = if (isChecked) "Status: ACTIVE • 10m Instagram Quota (5h cooldown)" else "Status: DISABLED (Paused)"
-            tvDetoxState.setTextColor(if (isChecked) getColor(R.color.stark_cyan) else getColor(R.color.stark_text_dim))
-            com.personal.friday.detox.FridayDetoxManager.setDetoxEnabled(this, isChecked)
-        }
-
-        tvUsageAccessPrompt.setOnClickListener {
-            if (!hasUsageStatsPermission()) {
-                val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
-                startActivity(intent)
-                Toast.makeText(this, "Sir, please allow Usage Access for auto Home Screen detection.", Toast.LENGTH_LONG).show()
-            } else {
-                Toast.makeText(this, "Usage Access already granted, Sir.", Toast.LENGTH_SHORT).show()
-            }
-        }
-
-        dialog.setOnDismissListener {
-            updateAllTileSummaries()
-        }
-        dialog.show()
+        sheet.findViewById<View>(R.id.btnTestMeal).setOnClickListener { triggerTestMealAlert() }
     }
 
-    private fun showVoiceMorningBottomSheet() {
-        val dialog = BottomSheetDialog(this, R.style.Theme_Friday_BottomSheetDialog)
-        val sheetView = layoutInflater.inflate(R.layout.sheet_voice_morning, null)
-        dialog.setContentView(sheetView)
-
-        val prefs = getSharedPreferences("friday_prefs", Context.MODE_PRIVATE)
-
-        val switchWakeWord = sheetView.findViewById<SwitchMaterial>(R.id.switchWakeWordSheet)
-        val tvWakeWordState = sheetView.findViewById<TextView>(R.id.tvWakeWordSheetState)
-        val switchMorningGreeting = sheetView.findViewById<SwitchMaterial>(R.id.switchMorningGreetingSheet)
-        val tvMorningGreetingState = sheetView.findViewById<TextView>(R.id.tvMorningGreetingSheetState)
-        val btnTestMorningGreeting = sheetView.findViewById<Button>(R.id.btnTestMorningGreetingSheet)
-
-        val isWakeWordEnabled = prefs.getBoolean("wakeword_enabled", true)
-        switchWakeWord.isChecked = isWakeWordEnabled
-        tvWakeWordState.text = if (isWakeWordEnabled) "Status: ACTIVE • Say 'Friday' or 'Hey Friday'" else "Status: DISABLED (Paused)"
-        tvWakeWordState.setTextColor(if (isWakeWordEnabled) getColor(R.color.stark_cyan) else getColor(R.color.stark_text_dim))
-
-        switchWakeWord.setOnCheckedChangeListener { _, isChecked ->
-            prefs.edit().putBoolean("wakeword_enabled", isChecked).apply()
-            tvWakeWordState.text = if (isChecked) "Status: ACTIVE • Say 'Friday' or 'Hey Friday'" else "Status: DISABLED (Paused)"
-            tvWakeWordState.setTextColor(if (isChecked) getColor(R.color.stark_cyan) else getColor(R.color.stark_text_dim))
-            if (FridayOverlayService.isRunning) {
-                val updateIntent = Intent(this, FridayOverlayService::class.java).apply {
-                    action = FridayOverlayService.ACTION_UPDATE_WAKEWORD
-                    putExtra(FridayOverlayService.EXTRA_WAKEWORD_ENABLED, isChecked)
-                }
-                startService(updateIntent)
-            }
-            updateAllTileSummaries()
-        }
-
-        val isMorningGreetingEnabled = prefs.getBoolean("morning_greeting_enabled", true)
-        switchMorningGreeting.isChecked = isMorningGreetingEnabled
-        tvMorningGreetingState.text = if (isMorningGreetingEnabled) "Status: ACTIVE • Greets on first unlock (5 AM - 12 PM)" else "Status: DISABLED (Paused)"
-        tvMorningGreetingState.setTextColor(if (isMorningGreetingEnabled) getColor(R.color.stark_cyan) else getColor(R.color.stark_text_dim))
-
-        switchMorningGreeting.setOnCheckedChangeListener { _, isChecked ->
-            prefs.edit().putBoolean("morning_greeting_enabled", isChecked).apply()
-            tvMorningGreetingState.text = if (isChecked) "Status: ACTIVE • Greets on first unlock (5 AM - 12 PM)" else "Status: DISABLED (Paused)"
-            tvMorningGreetingState.setTextColor(if (isChecked) getColor(R.color.stark_cyan) else getColor(R.color.stark_text_dim))
-            updateAllTileSummaries()
-        }
-
-        btnTestMorningGreeting.setOnClickListener {
-            if (FridayOverlayService.isRunning) {
-                FridayOverlayService.instance?.checkAndTriggerMorningGreeting(isManualTest = true)
-                Toast.makeText(this, "🌅 Morning Briefing triggered, Sir!", Toast.LENGTH_SHORT).show()
-            } else {
-                Toast.makeText(this, "Sir, initialize Friday Overlay first to hear the morning briefing.", Toast.LENGTH_LONG).show()
-            }
-        }
-
-        dialog.setOnDismissListener {
-            updateAllTileSummaries()
-        }
-        dialog.show()
-    }
-
-    private fun showApiKeyBottomSheet() {
-        val dialog = BottomSheetDialog(this, R.style.Theme_Friday_BottomSheetDialog)
-        val sheetView = layoutInflater.inflate(R.layout.sheet_api_key, null)
-        dialog.setContentView(sheetView)
-
-        val prefs = getSharedPreferences("friday_prefs", Context.MODE_PRIVATE)
-        val etApiKey = sheetView.findViewById<EditText>(R.id.etApiKeySheet)
-        val btnSaveApiKey = sheetView.findViewById<Button>(R.id.btnSaveApiKeySheet)
-
-        val savedKey = prefs.getString("gemini_api_key", "")
-        if (!savedKey.isNullOrBlank()) {
-            etApiKey.setText(savedKey)
-        }
-
-        btnSaveApiKey.setOnClickListener {
+    private fun showApiKeySheet() {
+        val (dialog, sheet) = openSheet(R.layout.sheet_api_key)
+        val etApiKey = sheet.findViewById<EditText>(R.id.etApiKeySheet)
+        etApiKey.setText(prefs.getString("gemini_api_key", ""))
+        sheet.findViewById<View>(R.id.btnSaveApiKeySheet).setOnClickListener {
             val key = etApiKey.text.toString().trim()
-            if (key.isNotEmpty()) {
-                prefs.edit().putString("gemini_api_key", key).apply()
-                Toast.makeText(this, "API Key successfully stored, Sir.", Toast.LENGTH_SHORT).show()
-                updateAllTileSummaries()
-                dialog.dismiss()
+            if (key.isEmpty()) {
+                toast("Paste a key first, Sir")
             } else {
-                Toast.makeText(this, "Please enter a valid key, Sir.", Toast.LENGTH_SHORT).show()
+                prefs.edit().putString("gemini_api_key", key).apply()
+                toast("Key saved, Sir")
+                dialog.dismiss()
             }
         }
-
-        dialog.show()
     }
 
-    private fun showPersonalContextBottomSheet() {
-        val dialog = BottomSheetDialog(this, R.style.Theme_Friday_BottomSheetDialog)
-        val sheetView = layoutInflater.inflate(R.layout.sheet_personal_context, null)
-        dialog.setContentView(sheetView)
-
-        val prefs = getSharedPreferences("friday_prefs", Context.MODE_PRIVATE)
-        val etUserContext = sheetView.findViewById<EditText>(R.id.etUserContextSheet)
-        val btnDefaultUserContext = sheetView.findViewById<Button>(R.id.btnDefaultUserContextSheet)
-        val btnSaveUserContext = sheetView.findViewById<Button>(R.id.btnSaveUserContextSheet)
-
-        val savedContext = prefs.getString("user_personal_context", "")
-        if (!savedContext.isNullOrBlank()) {
-            etUserContext.setText(savedContext)
+    private fun showProfileSheet() {
+        val (dialog, sheet) = openSheet(R.layout.sheet_personal_context)
+        val etUserContext = sheet.findViewById<EditText>(R.id.etUserContextSheet)
+        etUserContext.setText(prefs.getString("user_personal_context", ""))
+        sheet.findViewById<View>(R.id.btnDefaultUserContextSheet).setOnClickListener {
+            etUserContext.setText(PROFILE_TEMPLATE)
         }
-
-        btnDefaultUserContext.setOnClickListener {
-            val template = """
-Role: Android & AI Specialist
-Focus: Developing F.R.I.D.A.Y. Cybernetic System
-Daily Goals: Sleep before 1 AM, code daily, limit doomscrolling to 15 mins
-Behavior Rules: Keep me accountable, be witty and slightly sarcastic if I procrastinate
-            """.trimIndent()
-            etUserContext.setText(template)
-            Toast.makeText(this, "Template loaded. Tap SAVE PROFILE to store.", Toast.LENGTH_SHORT).show()
-        }
-
-        btnSaveUserContext.setOnClickListener {
-            val contextText = etUserContext.text.toString().trim()
-            prefs.edit().putString("user_personal_context", contextText).apply()
-            Toast.makeText(this, "🔒 Sir, personal profile securely locked in local storage.", Toast.LENGTH_SHORT).show()
-            updateAllTileSummaries()
+        sheet.findViewById<View>(R.id.btnSaveUserContextSheet).setOnClickListener {
+            prefs.edit().putString("user_personal_context", etUserContext.text.toString().trim()).apply()
+            toast("Saved, Sir")
             dialog.dismiss()
         }
-
-        dialog.show()
     }
 
     private fun showMealTimePicker(mealType: String, timeView: TextView, prefKey: String) {
@@ -587,8 +316,10 @@ Behavior Rules: Keep me accountable, be witty and slightly sarcastic if I procra
                 .putString(prefKey, formatted)
                 .apply()
 
-            FridayMealScheduler.scheduleSingleMeal(this, mealType, formatted)
-            Toast.makeText(this, "${MealDialogueGenerator.getMealDisplayName(mealType)} alert set for $formatted, Sir.", Toast.LENGTH_SHORT).show()
+            if (isOn(FridayMealScheduler.PREF_MEAL_ENABLED)) {
+                FridayMealScheduler.scheduleSingleMeal(this, mealType, formatted)
+            }
+            Toast.makeText(this, "${MealDialogueGenerator.getMealDisplayName(mealType)} at $formatted, Sir", Toast.LENGTH_SHORT).show()
             updateAllTileSummaries()
         }, h, m, true).show()
     }
@@ -618,88 +349,35 @@ Behavior Rules: Keep me accountable, be witty and slightly sarcastic if I procra
                 tts.speak(dialogue)
             }
         }
-        Toast.makeText(this, "🍲 Bio-Fuel test alert triggered for ${MealDialogueGenerator.getMealDisplayName(mealType)}, Sir!", Toast.LENGTH_SHORT).show()
     }
 
+    private fun hasPhoneAccess() = PHONE_PERMISSIONS.all { isGranted(it) }
+
     private fun updatePermissionStatuses() {
-        val hasOverlay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            Settings.canDrawOverlays(this)
-        } else true
-
-        if (hasOverlay) {
-            tvOverlayPermissionStatus.text = "OVERLAY: OK"
-            tvOverlayPermissionStatus.setTextColor(getColor(R.color.stark_cyan))
-        } else {
-            tvOverlayPermissionStatus.text = "OVERLAY: GRANT"
-            tvOverlayPermissionStatus.setTextColor(getColor(R.color.stark_red))
+        val powerManager = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        val permissions = listOf(
+            R.id.permOverlay to Settings.canDrawOverlays(this),
+            R.id.permMic to isGranted(android.Manifest.permission.RECORD_AUDIO),
+            R.id.permAccessibility to FridayAccessibilityService.isRunning(),
+            R.id.permPhone to hasPhoneAccess(),
+            R.id.permUsage to hasUsageStatsPermission(),
+            R.id.permBattery to powerManager.isIgnoringBatteryOptimizations(packageName)
+        )
+        permissions.forEach { (id, allowed) ->
+            val tvState = findViewById<View>(id).findViewById<TextView>(R.id.tvPermissionState)
+            tvState.text = if (allowed) "Allowed" else "Allow"
+            tvState.setTextColor(getColor(if (allowed) R.color.friday_text_3 else R.color.friday_accent))
         }
-
-        val hasMic = ContextCompat.checkSelfPermission(
-            this,
-            android.Manifest.permission.RECORD_AUDIO
-        ) == PackageManager.PERMISSION_GRANTED
-
-        if (hasMic) {
-            tvMicPermissionStatus.text = "MIC: OK"
-            tvMicPermissionStatus.setTextColor(getColor(R.color.stark_cyan))
-        } else {
-            tvMicPermissionStatus.text = "MIC: GRANT"
-            tvMicPermissionStatus.setTextColor(getColor(R.color.stark_red))
-        }
-
-        val hasAccessibility = FridayAccessibilityService.isRunning()
-        if (hasAccessibility) {
-            tvAccessibilityPermissionStatus.text = "AUTO-TYPE: OK"
-            tvAccessibilityPermissionStatus.setTextColor(getColor(R.color.stark_cyan))
-        } else {
-            tvAccessibilityPermissionStatus.text = "AUTO-TYPE: GRANT"
-            tvAccessibilityPermissionStatus.setTextColor(getColor(R.color.stark_gold))
-        }
-
-        val hasCall = ContextCompat.checkSelfPermission(this, android.Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
-        val hasState = ContextCompat.checkSelfPermission(this, android.Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
-        val hasCallLog = ContextCompat.checkSelfPermission(this, android.Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED
-        val hasContacts = ContextCompat.checkSelfPermission(this, android.Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
-        val hasAnswer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            ContextCompat.checkSelfPermission(this, android.Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED
-        } else true
-
-        if (hasCall && hasState && hasCallLog && hasContacts && hasAnswer) {
-            tvTelephonyPermissionStatus.text = "CALLS: OK"
-            tvTelephonyPermissionStatus.setTextColor(getColor(R.color.stark_cyan))
-        } else {
-            tvTelephonyPermissionStatus.text = "CALLS: GRANT"
-            tvTelephonyPermissionStatus.setTextColor(getColor(R.color.stark_gold))
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            val powerManager = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
-            val isIgnoring = powerManager.isIgnoringBatteryOptimizations(packageName)
-            if (isIgnoring) {
-                tvBatteryOptimizationStatus.text = "BATTERY: OPTIMAL"
-                tvBatteryOptimizationStatus.setTextColor(getColor(R.color.stark_cyan))
-                btnDisableBatteryRestrictions.text = "✓ 24/7 Unrestricted Battery Active (Resilient against deep sleep)"
-                btnDisableBatteryRestrictions.alpha = 0.7f
-            } else {
-                tvBatteryOptimizationStatus.text = "BATTERY: RESTRICTED"
-                tvBatteryOptimizationStatus.setTextColor(getColor(R.color.stark_gold))
-                btnDisableBatteryRestrictions.text = "Tap to set Unrestricted Battery (Prevents overnight sleep termination) ›"
-                btnDisableBatteryRestrictions.alpha = 1.0f
-            }
+        val missing = permissions.count { !it.second }
+        tvPermissionSummary.text = when (missing) {
+            0 -> "All permissions allowed"
+            1 -> "1 permission missing, see below"
+            else -> "$missing permissions missing, see below"
         }
     }
 
     private fun requestTelephonyPermissions() {
-        val perms = mutableListOf(
-            android.Manifest.permission.CALL_PHONE,
-            android.Manifest.permission.READ_PHONE_STATE,
-            android.Manifest.permission.READ_CALL_LOG,
-            android.Manifest.permission.READ_CONTACTS
-        )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            perms.add(android.Manifest.permission.ANSWER_PHONE_CALLS)
-        }
-        telephonyPermissionLauncher.launch(perms.toTypedArray())
+        telephonyPermissionLauncher.launch(PHONE_PERMISSIONS)
     }
 
     private fun hasUsageStatsPermission(): Boolean {
@@ -729,5 +407,51 @@ Behavior Rules: Keep me accountable, be witty and slightly sarcastic if I procra
             @Suppress("DEPRECATION")
             overridePendingTransition(R.anim.slide_in_left, R.anim.slide_out_right)
         }
+    }
+
+    /** A row that opens a sheet (item_setting_row). */
+    private inner class SettingRow(id: Int, name: String, icon: Int, onClick: () -> Unit) {
+        private val tvState: TextView
+
+        init {
+            val root = findViewById<View>(id)
+            tvState = root.findViewById(R.id.tvSettingState)
+            root.findViewById<TextView>(R.id.tvSettingName).text = name
+            root.findViewById<ImageView>(R.id.ivSetting).setImageResource(icon)
+            root.setOnClickListener { onClick() }
+        }
+
+        var state: String
+            get() = tvState.text.toString()
+            set(value) {
+                tvState.text = value
+            }
+    }
+
+    private class Meal(val rowId: Int, val type: String, val prefKey: String, val defaultTime: String)
+
+    private companion object {
+        val MEALS = listOf(
+            Meal(R.id.mealBreakfast, MealDialogueGenerator.MEAL_BREAKFAST, FridayMealScheduler.PREF_BREAKFAST_TIME, FridayMealScheduler.DEFAULT_BREAKFAST),
+            Meal(R.id.mealBreakfastCheck, MealDialogueGenerator.MEAL_BREAKFAST_CHECK, FridayMealScheduler.PREF_BREAKFAST_CHECK_TIME, FridayMealScheduler.DEFAULT_BREAKFAST_CHECK),
+            Meal(R.id.mealLunch, MealDialogueGenerator.MEAL_LUNCH, FridayMealScheduler.PREF_LUNCH_TIME, FridayMealScheduler.DEFAULT_LUNCH),
+            Meal(R.id.mealSnacks, MealDialogueGenerator.MEAL_SNACKS, FridayMealScheduler.PREF_SNACKS_TIME, FridayMealScheduler.DEFAULT_SNACKS),
+            Meal(R.id.mealDinner, MealDialogueGenerator.MEAL_DINNER, FridayMealScheduler.PREF_DINNER_TIME, FridayMealScheduler.DEFAULT_DINNER)
+        )
+
+        val PHONE_PERMISSIONS = arrayOf(
+            android.Manifest.permission.CALL_PHONE,
+            android.Manifest.permission.READ_PHONE_STATE,
+            android.Manifest.permission.READ_CALL_LOG,
+            android.Manifest.permission.READ_CONTACTS,
+            android.Manifest.permission.ANSWER_PHONE_CALLS
+        )
+
+        val PROFILE_TEMPLATE = """
+            Role: Android & AI Specialist
+            Focus: Developing Friday
+            Daily goals: Sleep before 1 AM, code daily, limit doomscrolling to 15 mins
+            Behavior rules: Keep me accountable, be witty and slightly sarcastic if I procrastinate
+        """.trimIndent()
     }
 }

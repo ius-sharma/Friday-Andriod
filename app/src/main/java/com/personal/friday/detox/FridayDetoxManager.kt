@@ -61,7 +61,7 @@ object FridayDetoxManager {
             if (totalAccumulated >= WARNING_USAGE_MILLIS && totalAccumulated < MAX_USAGE_MILLIS && !hasFired9MinWarning) {
                 hasFired9MinWarning = true
                 Log.i(TAG, "⚠️ Detox 9-minute warning reached for Instagram ($totalAccumulated ms)")
-                FridayOverlayService.instance?.showWhisper("⚠️ Detox Warning: 1 minute remaining on Instagram, Sir.")
+                FridayOverlayService.instance?.showWhisper("1 minute left on Instagram, Sir")
             }
 
             // 2. Check 10-minute limit
@@ -216,7 +216,7 @@ object FridayDetoxManager {
         lastEnforcedKickoutSpeechTime = now
 
         val speech = "Sir, aapne Instagram bohot chala liya hai. 10 minute ka quota poora ho gaya hai. Focus wapas layein, Instagram band kar diya hai."
-        val whisper = "🧘 Detox Active • 10m Instagram Quota Reached"
+        val whisper = "Instagram locked for 5 hours"
 
         FridayOverlayService.instance?.let { overlay ->
             overlay.ttsManager.speak(speech)
@@ -251,7 +251,7 @@ object FridayDetoxManager {
         }
 
         val speech = "Sir, abhi work time hai. 5 ghante ka Detox cooldown chal raha hai. Abhi $timeText baki hain, focus mat bhatkaiye!"
-        val whisper = "🧘 Detox Cooldown • ${if (hours > 0) "${hours}h " else ""}${minutes}m remaining"
+        val whisper = "Instagram locked for ${if (hours > 0) "${hours}h " else ""}${minutes}m"
 
         FridayOverlayService.instance?.let { overlay ->
             overlay.ttsManager.speak(speech)
@@ -331,6 +331,19 @@ object FridayDetoxManager {
         Log.i(TAG, "🔄 Detox state fully reset by Sir.")
     }
 
+    /** Instagram time left before the next lockout. */
+    fun getRemainingUsageMillis(context: Context): Long {
+        val lastActiveDate = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_LAST_ACTIVE_DATE, "")
+        val saved = if (lastActiveDate == getTodayDateString()) getAccumulatedTime(context) else 0L
+        val session = if (isTracking && sessionStartTime > 0L) {
+            (System.currentTimeMillis() - sessionStartTime).coerceAtLeast(0L)
+        } else {
+            0L
+        }
+        return (MAX_USAGE_MILLIS - saved - session).coerceAtLeast(0L)
+    }
+
     fun getDetoxStatusSpeech(context: Context): Pair<String, String> {
         val cooldown = getRemainingCooldownMillis(context)
         if (cooldown > 0L) {
@@ -343,7 +356,7 @@ object FridayDetoxManager {
                 else -> "kuch seconds"
             }
             val tts = "Sir, Instagram par Detox cooldown active hai. Agle $timeText tak access locked hai."
-            val whisper = "🧘 Detox Cooldown • ${hours}h ${minutes}m remaining"
+            val whisper = "Instagram locked for ${hours}h ${minutes}m"
             return Pair(tts, whisper)
         } else {
             val acc = getAccumulatedTime(context)
@@ -354,7 +367,7 @@ object FridayDetoxManager {
             val secondsLeft = TimeUnit.MILLISECONDS.toSeconds(remainingUsage) % 60
 
             val tts = "Sir, Detox protocol active hai. Instagram par abhi $minutesLeft minute $secondsLeft seconds ka session bacha hai."
-            val whisper = "🧘 Detox Ready • ${minutesLeft}m ${secondsLeft}s left"
+            val whisper = "${minutesLeft}m ${secondsLeft}s left on Instagram"
             return Pair(tts, whisper)
         }
     }

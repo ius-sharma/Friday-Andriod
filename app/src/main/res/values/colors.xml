@@ -13,4 +13,15 @@
     <color name="stark_red">#FF3D00</color> <!-- Warning/Stop Red-Orange -->
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+
+    <!-- Redesign: graphite neutrals, orange only marks something that is working -->
+    <color name="friday_bg">#0F0F10</color>
+    <color name="friday_surface">#19191B</color>
+    <color name="friday_raised">#232325</color>
+    <color name="friday_control_off">#323235</color>
+    <color name="friday_line">#14EDEDED</color>
+    <color name="friday_text">#EDEDED</color>
+    <color name="friday_text_2">#A1A1A6</color>
+    <color name="friday_text_3">#85858B</color>
+    <color name="friday_accent">#FF6D00</color>
 </resources>

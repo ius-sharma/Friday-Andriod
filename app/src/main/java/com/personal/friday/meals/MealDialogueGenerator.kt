@@ -89,11 +89,11 @@ object MealDialogueGenerator {
 
     fun getMealDisplayName(mealType: String): String {
         return when (mealType.uppercase()) {
-            MEAL_BREAKFAST -> "Breakfast (Nashta)"
-            MEAL_BREAKFAST_CHECK -> "Breakfast Follow-up (Nashta Check)"
-            MEAL_LUNCH -> "Lunch (Dopahar ka Khana)"
-            MEAL_SNACKS -> "Evening Snacks (Chai/Nashta)"
-            MEAL_DINNER -> "Dinner (Raat ka Khana)"
+            MEAL_BREAKFAST -> "Nashta"
+            MEAL_BREAKFAST_CHECK -> "Nashta check"
+            MEAL_LUNCH -> "Lunch"
+            MEAL_SNACKS -> "Shaam ki chai"
+            MEAL_DINNER -> "Dinner"
             else -> "Meal"
         }
     }

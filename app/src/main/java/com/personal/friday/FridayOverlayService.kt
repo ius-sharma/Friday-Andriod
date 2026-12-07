@@ -37,7 +37,6 @@ import android.view.View
 import android.view.WindowManager
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.DecelerateInterpolator
-import android.view.animation.OvershootInterpolator
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -83,6 +82,7 @@ class FridayOverlayService : Service() {
     private var lastResponseText = ""
     private var isCardVisible = false
     private var isWhisperVisible = false
+    private val whisperSize = Point()
     private val screenSize = Point()
 
     // Stark Overwatch Sentry state
@@ -177,22 +177,7 @@ class FridayOverlayService : Service() {
                 onSpeakingListener = { isSpeaking ->
                     val reactor = bubbleView?.findViewById<FridayBubbleReactorView>(R.id.bubbleReactor)
                     reactor?.setSpeaking(isSpeaking)
-                    val glow = bubbleView?.findViewById<View>(R.id.bubbleGlow)
-                    if (isSpeaking) {
-                        glow?.animate()
-                            ?.alpha(0.65f)
-                            ?.scaleX(1.22f)
-                            ?.scaleY(1.22f)
-                            ?.setDuration(300)
-                            ?.start()
-                    } else {
-                        glow?.animate()
-                            ?.alpha(0.28f)
-                            ?.scaleX(1.0f)
-                            ?.scaleY(1.0f)
-                            ?.setDuration(400)
-                            ?.start()
-
+                    if (!isSpeaking) {
                         // When Friday finishes speaking in Call Proxy Mode, start listening for caller's answer!
                         if (com.personal.friday.telephony.FridayTelephonyManager.isProxyActive &&
                             com.personal.friday.telephony.FridayTelephonyManager.currentCallState == com.personal.friday.telephony.FridayTelephonyManager.STATE_OFFHOOK) {
@@ -360,7 +345,7 @@ class FridayOverlayService : Service() {
                                     screenCaptureManager = ScreenCaptureManager(this, mediaProjection)
                                     hasScreenCapture = true
                                     Log.i("FridayOverlayService", "ScreenCaptureManager initialized successfully! E.D.I.T.H. ARMED.")
-                                    showWhisper("🛰️ E.D.I.T.H. Tactical Overwatch ARMED, Sir!", 4000L)
+                                    showWhisper("Edith is watching, Sir", 4000L)
                                     startOverwatchLoop()
                                 }
                             } catch (e: Exception) {
@@ -402,10 +387,10 @@ class FridayOverlayService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "F.R.I.D.A.Y. Background Service",
+                "Friday running",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "F.R.I.D.A.Y. tactical screen companion overlay"
+                description = "Shown while Friday is on"
             }
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(channel)
@@ -414,9 +399,9 @@ class FridayOverlayService : Service() {
 
     private fun buildNotification(): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("F.R.I.D.A.Y. Online")
-            .setContentText("E.D.I.T.H. active • Watching your back, Sir.")
-            .setSmallIcon(R.drawable.ic_friday_bubble)
+            .setContentTitle("Friday is on")
+            .setContentText("Watching your back, Sir")
+            .setSmallIcon(R.drawable.ic_friday_mark)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
     }
@@ -471,6 +456,7 @@ class FridayOverlayService : Service() {
                     bubbleParams.x = initialX + dx
                     bubbleParams.y = initialY + dy
                     windowManager.updateViewLayout(bubbleView, bubbleParams)
+                    if (isWhisperVisible) positionWhisper()
                     true
                 }
                 MotionEvent.ACTION_UP -> {
@@ -508,13 +494,10 @@ class FridayOverlayService : Service() {
                     try {
                         windowManager.updateViewLayout(bubbleView, bubbleParams)
                     } catch (_: Exception) {}
+                    if (isWhisperVisible) positionWhisper()
                 }
             }
             snapAnim.start()
-        }
-
-        if (isWhisperVisible) {
-            hideWhisper()
         }
     }
 
@@ -709,7 +692,7 @@ class FridayOverlayService : Service() {
         cardView?.findViewById<View>(R.id.layoutReelBadge)?.setOnClickListener {
             android.widget.Toast.makeText(
                 this,
-                "Doomscroll Protocol: $doomscrollReelCount / 10 reels watched this session.",
+                "$doomscrollReelCount of 10 reels this session",
                 android.widget.Toast.LENGTH_SHORT
             ).show()
         }
@@ -723,24 +706,11 @@ class FridayOverlayService : Service() {
     }
 
     private fun updateCardOverwatchUI() {
-        val btnToggle = cardView?.findViewById<View>(R.id.btnToggleOverwatch)
-        val dotStatus = cardView?.findViewById<View>(R.id.dotOverwatchStatus)
-        val tvBadge = cardView?.findViewById<TextView>(R.id.tvOverwatchBadge)
-        val tvHint = cardView?.findViewById<TextView>(R.id.tvOverwatchHint)
-
-        if (isOverwatchEnabled) {
-            dotStatus?.setBackgroundResource(R.drawable.bg_dot_active)
-            tvBadge?.text = "E.D.I.T.H.: ON"
-            tvBadge?.setTextColor(android.graphics.Color.WHITE)
-            tvHint?.text = "Tactical screen overwatch • Tap to pause"
-            btnToggle?.alpha = 1.0f
-        } else {
-            dotStatus?.setBackgroundResource(R.drawable.bg_dot_inactive)
-            tvBadge?.text = "E.D.I.T.H.: OFF"
-            tvBadge?.setTextColor(android.graphics.Color.parseColor("#9E9E9E"))
-            tvHint?.text = "E.D.I.T.H. paused • Tap to activate"
-            btnToggle?.alpha = 0.65f
-        }
+        val icon = cardView?.findViewById<ImageView>(R.id.ivOverwatchStatus)
+        val label = cardView?.findViewById<TextView>(R.id.tvOverwatchBadge)
+        val color = getColor(if (isOverwatchEnabled) R.color.friday_accent else R.color.friday_text_3)
+        icon?.imageTintList = android.content.res.ColorStateList.valueOf(color)
+        label?.text = if (isOverwatchEnabled) "Edith on" else "Edith off"
     }
 
     private fun onBubbleClicked() {
@@ -769,7 +739,7 @@ class FridayOverlayService : Service() {
             ?.alpha(1f)
             ?.translationY(0f)
             ?.setDuration(220)
-            ?.setInterpolator(OvershootInterpolator(1.1f))
+            ?.setInterpolator(DecelerateInterpolator())
             ?.start()
     }
 
@@ -800,8 +770,7 @@ class FridayOverlayService : Service() {
     }
 
     private fun setMicActive(active: Boolean) {
-        bubbleView?.findViewById<ImageView>(R.id.micBadge)?.visibility =
-            if (active) View.VISIBLE else View.GONE
+        bubbleView?.findViewById<FridayBubbleReactorView>(R.id.bubbleReactor)?.setListening(active)
     }
 
     private fun updateCardStatus(statusText: String) {
@@ -832,7 +801,7 @@ class FridayOverlayService : Service() {
                 clipboard.setPrimaryClip(clip)
             } catch (_: Exception) {}
 
-            showWhisper("⚠️ Accessibility OFF • Copied text to clipboard!")
+            showWhisper("Accessibility is off, text copied instead")
             ttsManager.speak("Sir, text clipboard me copy kar diya hai. Screen par direct type karne ke liye Settings se Friday Accessibility on kijiye.")
             return
         }
@@ -846,7 +815,7 @@ class FridayOverlayService : Service() {
             if (typed) {
                 pulseBubbleGlow()
                 val preview = if (text.length > 25) text.take(25) + "..." else text
-                showWhisper("✍️ Typed: \"$preview\"")
+                showWhisper("Typed: \"$preview\"")
                 ttsManager.speak("Likh diya Sir.")
                 try {
                     val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
@@ -859,7 +828,7 @@ class FridayOverlayService : Service() {
                 } catch (_: Exception) {}
             } else {
                 accessibilityService.copyToClipboard(text)
-                showWhisper("⚠️ No typing field active • Copied to clipboard!")
+                showWhisper("No text box open, text copied instead")
                 ttsManager.speak("Sir, kisi message ya text box par click kijiye. Text clipboard par copy kar diya hai.")
             }
         }, 220)
@@ -928,10 +897,10 @@ class FridayOverlayService : Service() {
                             val tvResponse = cardView?.findViewById<TextView>(R.id.tvResponseContent)
                             val progressBar = cardView?.findViewById<ProgressBar>(R.id.progressBar)
                             tvUserQuery?.text = "Sir: \"$cleanQuery\""
-                            tvResponse?.text = "Scanning display now, Sir..."
+                            tvResponse?.text = "Looking at the screen, Sir"
                             progressBar?.visibility = View.VISIBLE
                         } else {
-                            showWhisper("Scanning display, Sir...")
+                            showWhisper("Looking at the screen, Sir")
                         }
                     }
 
@@ -957,10 +926,10 @@ class FridayOverlayService : Service() {
                 val tvResponse = cardView?.findViewById<TextView>(R.id.tvResponseContent)
                 val progressBar = cardView?.findViewById<ProgressBar>(R.id.progressBar)
                 tvUserQuery?.text = "Sir: \"$cleanQuery\""
-                tvResponse?.text = "Thinking, Sir..."
+                tvResponse?.text = "Thinking, Sir"
                 progressBar?.visibility = View.VISIBLE
             } else {
-                showWhisper("Thinking, Sir...")
+                showWhisper("Thinking, Sir")
             }
 
             serviceScope.launch(Dispatchers.Default) {
@@ -1073,7 +1042,7 @@ class FridayOverlayService : Service() {
             progressBar?.visibility = View.GONE
             tvResponse?.text = "Sir, processing failure: ${e.message}"
         } else {
-            showWhisper("Processing failure, Sir.")
+            showWhisper("That did not work, Sir")
         }
         if (isScreenQuery) {
             ttsManager.speak("Sir, screen read karne me error aaya.")
@@ -1087,7 +1056,7 @@ class FridayOverlayService : Service() {
         pulseBubbleGlow()
         // Never open the typing card on wake word - keep screen and target app undisturbed!
         setMicActive(true)
-        showWhisper("⚡ Listening, Sir...")
+        showWhisper("Listening, Sir")
 
         ttsManager.speak("Yes Sir?")
         // Wait 750ms so TTS finishes speaking "Yes Sir?" before SpeechRecognizer opens mic
@@ -1249,7 +1218,7 @@ class FridayOverlayService : Service() {
                 }
             } else {
                 if (!isCardVisible) {
-                    showWhisper("🎬 Reel #$doomscrollReelCount / 10", 2500L)
+                    showWhisper("Reel $doomscrollReelCount of 10", 2500L)
                 }
             }
         }
@@ -1295,7 +1264,7 @@ class FridayOverlayService : Service() {
 
     private fun triggerDoomscrollAlert() {
         pulseBubbleGlow()
-        showWhisper("⚠️ Sir, 10 reels complete! Focus wapas laane ka time hai.", 6500L)
+        showWhisper("10 reels ho gayi Sir, focus wapas laane ka time hai", 6500L)
         ttsManager.speak("Sir, 10 reels complete ho chuki hain. Dopamine levels peak par hain, aapke real goals ko aapke focus ki zaroorat hai... phone side me rakhiye.")
     }
 
@@ -1337,7 +1306,7 @@ class FridayOverlayService : Service() {
         Log.i("FridayOverlayService", "Triggering Morning Greeting for Sir: \"$greetingText\"")
         mainHandler.post {
             pulseBubbleGlow()
-            showWhisper("🌅 Good Morning, Sir! All systems online.", 5500L)
+            showWhisper("Good morning, Sir", 5500L)
             mainHandler.postDelayed({
                 if (isRunning) {
                     ttsManager.speak(greetingText)
@@ -1398,7 +1367,7 @@ class FridayOverlayService : Service() {
                     }
                     Log.i("FridayOverlayService", "Incoming Call from: $displayName ($number)")
                     pulseBubbleGlow()
-                    showWhisper("📞 Incoming Call: $displayName", 9000L, showCallActions = true)
+                    showWhisper("Call from $displayName", 9000L, showCallActions = true)
 
                     // Cancel pending runnable to prevent duplicate voice announcements
                     ringingAnnouncementRunnable?.let { mainHandler.removeCallbacks(it) }
@@ -1418,7 +1387,7 @@ class FridayOverlayService : Service() {
                             }
 
                             val displayLabel = candidateName ?: telephonyMgr.lastIncomingNumber.ifBlank { displayName }
-                            showWhisper("📞 Incoming Call: $displayLabel", 9000L, showCallActions = true)
+                            showWhisper("Call from $displayLabel", 9000L, showCallActions = true)
 
                             val speechText = if (!candidateName.isNullOrBlank() && candidateName.any { it.isLetter() }) {
                                 val vocalName = candidateName
@@ -1440,7 +1409,7 @@ class FridayOverlayService : Service() {
                     ringingAnnouncementRunnable?.let { mainHandler.removeCallbacks(it) }
                     ringingAnnouncementRunnable = null
                     if (telephonyMgr.isProxyActive) {
-                        showWhisper("🟢 Call Connected • Friday Speaking on Behalf of Sir", 4000L)
+                        showWhisper("Friday is on the call", 4000L)
                         engageSpeakerphoneWithRetries()
                     }
                 }
@@ -1475,7 +1444,7 @@ class FridayOverlayService : Service() {
         engageSpeakerphoneWithRetries()
 
         pulseBubbleGlow()
-        showWhisper("🤖 Friday Proxy Active: Talking on Sir's Behalf...", 6000L)
+        showWhisper("Friday is taking the call", 6000L)
 
         // 4. Deliver Intro after call audio establishes
         mainHandler.postDelayed({
@@ -1484,7 +1453,7 @@ class FridayOverlayService : Service() {
 
                 val introText = "Hello! Main Ayush Sir ki AI Personal Assistant Friday hoon. Sir abhi available nahi hain. Kya aap mujhe bata sakte hain kya zaroori kaam hai?"
                 callTranscript.add("Friday: $introText")
-                showWhisper("🤖 Friday: \"$introText\"", 6000L)
+                showWhisper("Friday: \"$introText\"", 6000L)
                 ttsManager.speak(introText)
             }
         }, 1200)
@@ -1561,7 +1530,7 @@ class FridayOverlayService : Service() {
             "Sir, $displayName ka call disconnect ho gaya hai."
         }
 
-        showWhisper("📞 Call Briefing:\n$summaryText", 7000L)
+        showWhisper("$summaryText", 7000L)
         mainHandler.postDelayed({
             ttsManager.speak(summaryText)
         }, 500)
@@ -1572,7 +1541,7 @@ class FridayOverlayService : Service() {
         val tvBadge = cardView?.findViewById<TextView>(R.id.tvReelCounterBadge)
         if (isDoomscrollEnabled && (isInReelApp || doomscrollReelCount > 0)) {
             layoutBadge?.visibility = View.VISIBLE
-            tvBadge?.text = "🎬 REELS: $doomscrollReelCount/10"
+            tvBadge?.text = "$doomscrollReelCount of 10 reels"
         } else {
             layoutBadge?.visibility = View.GONE
         }
@@ -1697,34 +1666,6 @@ class FridayOverlayService : Service() {
 
     fun pulseBubbleGlow() {
         bubbleView?.findViewById<FridayBubbleReactorView>(R.id.bubbleReactor)?.triggerPulse()
-        val glow = bubbleView?.findViewById<View>(R.id.bubbleGlow) ?: return
-        glow.animate()
-            .scaleX(1.45f)
-            .scaleY(1.45f)
-            .alpha(1.0f)
-            .setDuration(350)
-            .withEndAction {
-                glow.animate()
-                    .scaleX(1.0f)
-                    .scaleY(1.0f)
-                    .alpha(0.35f)
-                    .setDuration(350)
-                    .withEndAction {
-                        glow.animate()
-                            .scaleX(1.35f)
-                            .scaleY(1.35f)
-                            .alpha(0.9f)
-                            .setDuration(300)
-                            .withEndAction {
-                                glow.animate()
-                                    .scaleX(1.0f)
-                                    .scaleY(1.0f)
-                                    .alpha(0.35f)
-                                    .setDuration(300)
-                                    .start()
-                            }.start()
-                    }.start()
-            }.start()
     }
 
     private var activeMealType: String? = null
@@ -1753,35 +1694,53 @@ class FridayOverlayService : Service() {
         val mealActions = whisperView?.findViewById<View>(R.id.layoutWhisperMealActions)
         mealActions?.visibility = if (showMealActions) View.VISIBLE else View.GONE
 
-        val density = resources.displayMetrics.density
-        val whisperWidthApprox = (240 * density).toInt()
-        val middle = screenSize.x / 2
-
-        if (bubbleParams.x >= middle) {
-            whisperParams.x = (bubbleParams.x - whisperWidthApprox).coerceAtLeast(16)
-        } else {
-            whisperParams.x = bubbleParams.x + (46 * density).toInt()
-        }
-        whisperParams.y = (bubbleParams.y - (10 * density).toInt()).coerceAtLeast(50)
-
-        windowManager.updateViewLayout(whisperView, whisperParams)
+        val unbounded = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        whisperView?.measure(unbounded, unbounded)
+        whisperSize.set(whisperView?.measuredWidth ?: 0, whisperView?.measuredHeight ?: 0)
+        positionWhisper()
 
         whisperView?.visibility = View.VISIBLE
         whisperView?.alpha = 0f
-        whisperView?.scaleX = 0.85f
-        whisperView?.scaleY = 0.85f
+        whisperView?.scaleX = 0.96f
+        whisperView?.scaleY = 0.96f
         whisperView?.animate()
             ?.alpha(1f)
             ?.scaleX(1f)
             ?.scaleY(1f)
             ?.setDuration(240)
-            ?.setInterpolator(OvershootInterpolator(1.2f))
+            ?.setInterpolator(DecelerateInterpolator())
             ?.start()
 
         isWhisperVisible = true
 
         mainHandler.removeCallbacks(whisperDismissRunnable)
         mainHandler.postDelayed(whisperDismissRunnable, durationMs)
+    }
+
+    /** Places the whisper beside the bubble, centred on it, on whichever side has room. */
+    private fun positionWhisper() {
+        val whisper = whisperView ?: return
+        val density = resources.displayMetrics.density
+        val gap = (WHISPER_GAP_DP * density).toInt()
+        val fallbackSize = (40 * density).toInt()
+        val bubbleWidth = bubbleView?.width?.takeIf { it > 0 } ?: fallbackSize
+        val bubbleHeight = bubbleView?.height?.takeIf { it > 0 } ?: fallbackSize
+        val bubbleOnRight = bubbleParams.x + bubbleWidth / 2 >= screenSize.x / 2
+
+        whisperParams.x = if (bubbleOnRight) {
+            (bubbleParams.x - gap - whisperSize.x).coerceAtLeast(gap)
+        } else {
+            bubbleParams.x + bubbleWidth + gap
+        }
+        val lowest = (screenSize.y - whisperSize.y - gap).coerceAtLeast(gap)
+        whisperParams.y = (bubbleParams.y + (bubbleHeight - whisperSize.y) / 2).coerceIn(gap, lowest)
+
+        // Grow out of the bubble, not out of the middle of the message.
+        whisper.pivotX = if (bubbleOnRight) whisperSize.x.toFloat() else 0f
+        whisper.pivotY = whisperSize.y / 2f
+        try {
+            windowManager.updateViewLayout(whisper, whisperParams)
+        } catch (_: Exception) {}
     }
 
     private fun hideWhisper() {
@@ -1792,8 +1751,8 @@ class FridayOverlayService : Service() {
         whisperView?.findViewById<View>(R.id.layoutWhisperMealActions)?.visibility = View.GONE
         whisperView?.animate()
             ?.alpha(0f)
-            ?.scaleX(0.85f)
-            ?.scaleY(0.85f)
+            ?.scaleX(0.96f)
+            ?.scaleY(0.96f)
             ?.setDuration(180)
             ?.withEndAction {
                 whisperView?.visibility = View.GONE
@@ -1818,6 +1777,15 @@ class FridayOverlayService : Service() {
         return pkg == defaultLauncher || pkg.contains("launcher") || pkg.contains("home") || pkg.contains("quickstep")
     }
 
+    /** The bubble's fire always moves; counting it as a screen change would send Edith to Gemini nonstop. */
+    private fun isUnderBubble(x: Float, y: Float): Boolean {
+        val density = resources.displayMetrics.density
+        val size = 40 * density
+        // Overlay coordinates may start below the status bar, so allow more room vertically.
+        return x >= bubbleParams.x - 8 * density && x <= bubbleParams.x + size + 8 * density &&
+            y >= bubbleParams.y - 8 * density && y <= bubbleParams.y + size + 56 * density
+    }
+
     private fun hasScreenChangedSignificantly(bitmap: Bitmap): Boolean {
         try {
             val thumb = Bitmap.createScaledBitmap(bitmap, 16, 16, false)
@@ -1825,6 +1793,7 @@ class FridayOverlayService : Service() {
             var pixelSum = 0L
             for (x in 0 until 16) {
                 for (y in 0 until 16) {
+                    if (isUnderBubble((x + 0.5f) * bitmap.width / 16, (y + 0.5f) * bitmap.height / 16)) continue
                     val pixel = thumb.getPixel(x, y)
                     val r = (pixel shr 16) and 0xFF
                     val g = (pixel shr 8) and 0xFF
@@ -2076,7 +2045,7 @@ class FridayOverlayService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         isRunning = false
-        bubbleView?.findViewById<FridayBubbleReactorView>(R.id.bubbleReactor)?.stopAnimationLoop()
+        bubbleView?.findViewById<FridayBubbleReactorView>(R.id.bubbleReactor)?.pauseAnimationLoop()
         overwatchJob?.cancel()
         mainHandler.removeCallbacks(whisperDismissRunnable)
         serviceScope.cancel()
@@ -2118,6 +2087,7 @@ class FridayOverlayService : Service() {
 
         const val CHANNEL_ID = "friday_overlay_channel"
         const val NOTIFICATION_ID = 4201
+        private const val WHISPER_GAP_DP = 8
         const val ACTION_START_PROJECTION = "com.personal.friday.START_PROJECTION"
         const val ACTION_UPDATE_OVERWATCH = "com.personal.friday.ACTION_UPDATE_OVERWATCH"
         const val ACTION_UPDATE_DOOMSCROLL = "com.personal.friday.ACTION_UPDATE_DOOMSCROLL"

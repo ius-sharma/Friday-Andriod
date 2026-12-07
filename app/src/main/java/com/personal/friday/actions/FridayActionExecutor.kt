@@ -149,7 +149,7 @@ object FridayActionExecutor {
 
             val locationPart = if (city.isNotEmpty()) " $city me" else ""
             val tts = "Sir,$locationPart abhi temperature $temp degree Celsius hai aur mausam $condition hai."
-            val whisper = "${cached.iconEmoji} $temp°C • $condition${if (city.isNotEmpty()) " • $city" else ""}"
+            val whisper = "$temp°C, ${condition.lowercase()}${if (city.isNotEmpty()) " in $city" else ""}"
 
             return ActionResult(
                 success = true,
@@ -178,7 +178,7 @@ object FridayActionExecutor {
             return ActionResult(
                 success = true,
                 ttsMessage = "Sir, Detox bypass ho gaya hai. Instagram unlock kar diya gaya hai.",
-                whisperMessage = "🧘 Detox Bypassed by Sir"
+                whisperMessage = "Detox unlocked"
             )
         }
 
@@ -226,13 +226,13 @@ object FridayActionExecutor {
                 ActionResult(
                     success = true,
                     ttsMessage = "", // Do not speak a local response so intro plays cleanly through in-call path
-                    whisperMessage = "🤖 Call Proxy Active: Talking on Sir's Behalf"
+                    whisperMessage = "Friday is taking the call"
                 )
             } else {
                 ActionResult(
                     success = false,
                     ttsMessage = "Sir, Friday service standby mode par hai. Overlay start karein.",
-                    whisperMessage = "⚠️ Service Standby"
+                    whisperMessage = "Friday is off"
                 )
             }
         }
@@ -252,13 +252,13 @@ object FridayActionExecutor {
                 ActionResult(
                     success = true,
                     ttsMessage = "Call pick kar liya hai, Sir.",
-                    whisperMessage = "📞 Call Answered"
+                    whisperMessage = "Call answered"
                 )
             } else {
                 ActionResult(
                     success = false,
                     ttsMessage = "Sir, call answer nahi ho paya. Permission check karein.",
-                    whisperMessage = "⚠️ Call Answer Failed"
+                    whisperMessage = "Call answer failed"
                 )
             }
         }
@@ -274,7 +274,7 @@ object FridayActionExecutor {
             return ActionResult(
                 success = true,
                 ttsMessage = "Speakerphone on kar diya hai, Sir.",
-                whisperMessage = "🔊 Speakerphone Active"
+                whisperMessage = "Speaker on"
             )
         }
 
@@ -292,7 +292,7 @@ object FridayActionExecutor {
             return ActionResult(
                 success = true,
                 ttsMessage = if (success) "Call disconnect kar diya hai, Sir." else "Call end request bhej di hai, Sir.",
-                whisperMessage = "📞 Call Disconnected"
+                whisperMessage = "Call disconnected"
             )
         }
 
@@ -314,7 +314,7 @@ object FridayActionExecutor {
                 return ActionResult(
                     success = ok,
                     ttsMessage = msg,
-                    whisperMessage = if (ok) "📞 Calling: $target" else "⚠️ Call Failed"
+                    whisperMessage = if (ok) "Calling: $target" else "Call failed"
                 )
             }
         }
@@ -340,10 +340,10 @@ object FridayActionExecutor {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK
                 }
                 context.startActivity(intent)
-                ActionResult(true, "Displaying your alarms, Sir.", "⏰ Showing Alarms")
+                ActionResult(true, "Displaying your alarms, Sir.", "Showing alarms")
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to show alarms", e)
-                ActionResult(false, "Sir, alarms open karne me dikkat aayi: ${e.message}", "⚠️ Alarm Error")
+                ActionResult(false, "Sir, alarms open karne me dikkat aayi: ${e.message}", "Alarm error")
             }
         }
 
@@ -371,7 +371,7 @@ object FridayActionExecutor {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK
                 }
                 context.startActivity(intent)
-                ActionResult(true, "Setting a $displayStr timer, Sir.", "⏳ Timer: $displayStr")
+                ActionResult(true, "Setting a $displayStr timer, Sir.", "Timer: $displayStr")
             } catch (e: Exception) {
                 try {
                     val fallbackIntent = Intent(AlarmClock.ACTION_SET_TIMER).apply {
@@ -380,9 +380,9 @@ object FridayActionExecutor {
                         flags = Intent.FLAG_ACTIVITY_NEW_TASK
                     }
                     context.startActivity(fallbackIntent)
-                    ActionResult(true, "Timer set for $displayStr, Sir.", "⏳ Timer: $displayStr")
+                    ActionResult(true, "Timer set for $displayStr, Sir.", "Timer: $displayStr")
                 } catch (t: Throwable) {
-                    ActionResult(false, "Sir, timer set nahi ho paya: ${t.message}", "⚠️ Timer Error")
+                    ActionResult(false, "Sir, timer set nahi ho paya: ${t.message}", "Timer error")
                 }
             }
         }
@@ -469,9 +469,9 @@ object FridayActionExecutor {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK
                 }
                 context.startActivity(intent)
-                ActionResult(true, "Alarm setup open kar diya hai Sir, time select kar lijiye.", "⏰ Setting Alarm")
+                ActionResult(true, "Alarm setup open kar diya hai Sir, time select kar lijiye.", "Setting alarm")
             } catch (e: Exception) {
-                ActionResult(false, "Sir, clock open nahi ho paaya: ${e.message}", "⚠️ Clock Error")
+                ActionResult(false, "Sir, clock open nahi ho paaya: ${e.message}", "Clock error")
             }
         }
 
@@ -498,7 +498,7 @@ object FridayActionExecutor {
             ActionResult(
                 success = true,
                 ttsMessage = "Alarm set for $formattedTime, Sir. Main waqt par aapko alert kar dungi.",
-                whisperMessage = "⏰ Alarm Set: $formattedTime"
+                whisperMessage = "Alarm set: $formattedTime"
             )
         } catch (e: Exception) {
             try {
@@ -512,14 +512,14 @@ object FridayActionExecutor {
                 ActionResult(
                     success = true,
                     ttsMessage = "Alarm set for $formattedTime, Sir.",
-                    whisperMessage = "⏰ Alarm: $formattedTime"
+                    whisperMessage = "Alarm: $formattedTime"
                 )
             } catch (t: Throwable) {
                 Log.e(TAG, "Failed to set alarm for $formattedTime", t)
                 ActionResult(
                     success = false,
                     ttsMessage = "Sir, alarm set karne me dikkat aayi: ${t.message}",
-                    whisperMessage = "⚠️ Alarm Set Error"
+                    whisperMessage = "Alarm set error"
                 )
             }
         }
@@ -570,25 +570,25 @@ object FridayActionExecutor {
         val isPause = lower.matches(Regex("""^(?:pause|stop|roko|gaana\s+roko|music\s+roko|gaana\s+pause|music\s+pause|band\s+karo)(?:\s+(?:karo|song|music))?$"""))
         if (isPause) {
             dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PAUSE)
-            return ActionResult(true, "Music paused, Sir.", "⏸️ Music Paused")
+            return ActionResult(true, "Music paused, Sir.", "Music paused")
         }
 
         val isResume = lower.matches(Regex("""^(?:resume|unpause|play|gaana\s+chalao|music\s+chalao|gaana\s+play|music\s+play)(?:\s+(?:karo|song|music))?$"""))
         if (isResume) {
             dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY)
-            return ActionResult(true, "Resuming playback, Sir.", "▶️ Music Resumed")
+            return ActionResult(true, "Resuming playback, Sir.", "Music resumed")
         }
 
         val isNext = lower.matches(Regex("""^(?:next|next\s+song|next\s+track|agla\s+gaana|change\s+song|skip|gaana\s+badlo)(?:\s+karo)?$"""))
         if (isNext) {
             dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT)
-            return ActionResult(true, "Skipping to next track, Sir.", "⏭️ Next Track")
+            return ActionResult(true, "Skipping to next track, Sir.", "Next track")
         }
 
         val isPrevious = lower.matches(Regex("""^(?:previous|previous\s+song|pichhla\s+gaana|pehle\s+wala\s+gaana|prev\s+track)(?:\s+karo)?$"""))
         if (isPrevious) {
             dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
-            return ActionResult(true, "Playing previous track, Sir.", "⏮️ Previous Track")
+            return ActionResult(true, "Playing previous track, Sir.", "Previous track")
         }
 
         return null
@@ -677,14 +677,14 @@ object FridayActionExecutor {
             ActionResult(
                 success = true,
                 ttsMessage = "Playing $songQuery on YouTube, Sir.",
-                whisperMessage = "🎵 YouTube: $songQuery"
+                whisperMessage = "YouTube: $songQuery"
             )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to launch YouTube for: $songQuery", e)
             ActionResult(
                 success = false,
                 ttsMessage = "Sir, gaana play karne me dikkat aayi: ${e.message}",
-                whisperMessage = "⚠️ Music playback error"
+                whisperMessage = "Music playback error"
             )
         }
     }
@@ -761,7 +761,7 @@ object FridayActionExecutor {
                     }
                     if (intent.resolveActivity(context.packageManager) != null) {
                         context.startActivity(intent)
-                        return ActionResult(true, "Opening Camera now, Sir.", "📷 Opening Camera")
+                        return ActionResult(true, "Opening camera now, Sir.", "Opening camera")
                     }
                 }
                 "settings", "setting" -> {
@@ -769,7 +769,7 @@ object FridayActionExecutor {
                         flags = Intent.FLAG_ACTIVITY_NEW_TASK
                     }
                     context.startActivity(intent)
-                    return ActionResult(true, "Opening Settings now, Sir.", "⚙️ Opening Settings")
+                    return ActionResult(true, "Opening Settings now, Sir.", "Opening Settings")
                 }
                 "calculator", "calc", "hisaab" -> {
                     val intent = Intent().apply {
@@ -779,7 +779,7 @@ object FridayActionExecutor {
                     }
                     if (intent.resolveActivity(context.packageManager) != null) {
                         context.startActivity(intent)
-                        return ActionResult(true, "Opening Calculator, Sir.", "🔢 Opening Calculator")
+                        return ActionResult(true, "Opening Calculator, Sir.", "Opening Calculator")
                     }
                 }
                 "clock", "alarm", "ghadi" -> {
@@ -788,7 +788,7 @@ object FridayActionExecutor {
                     }
                     if (intent.resolveActivity(context.packageManager) != null) {
                         context.startActivity(intent)
-                        return ActionResult(true, "Opening Clock now, Sir.", "⏰ Opening Clock")
+                        return ActionResult(true, "Opening Clock now, Sir.", "Opening Clock")
                     }
                 }
                 "phone", "dialer", "call" -> {
@@ -796,7 +796,7 @@ object FridayActionExecutor {
                         flags = Intent.FLAG_ACTIVITY_NEW_TASK
                     }
                     context.startActivity(intent)
-                    return ActionResult(true, "Opening Dialer, Sir.", "📞 Opening Phone")
+                    return ActionResult(true, "Opening Dialer, Sir.", "Opening phone")
                 }
             }
         } catch (e: Exception) {
@@ -818,13 +818,13 @@ object FridayActionExecutor {
                 ActionResult(
                     success = true,
                     ttsMessage = "Opening $prettyName now, Sir.",
-                    whisperMessage = "🚀 Opening $prettyName"
+                    whisperMessage = "Opening $prettyName"
                 )
             } else {
                 ActionResult(
                     success = false,
                     ttsMessage = "Sir, $displayName app installed nahi mila.",
-                    whisperMessage = "⚠️ $displayName not installed"
+                    whisperMessage = "$displayName not installed"
                 )
             }
         } catch (e: Exception) {
@@ -832,7 +832,7 @@ object FridayActionExecutor {
             ActionResult(
                 success = false,
                 ttsMessage = "Sir, app open karne me error aaya: ${e.message}",
-                whisperMessage = "⚠️ Launch error"
+                whisperMessage = "Launch error"
             )
         }
     }

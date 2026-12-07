@@ -1,15 +1,15 @@
 <resources>
     <string name="app_name">Friday</string>
-    <string name="friday_title">F.R.I.D.A.Y.</string>
-    <string name="friday_subtitle">Tactical AI Companion • Iron Man Edition</string>
+    <string name="friday_title">Friday</string>
+    <string name="friday_subtitle">Voice assistant</string>
     <string name="api_key_hint">Enter Gemini API Key</string>
     <string name="save_api_key">Save Key</string>
-    <string name="start_service">INITIALIZE F.R.I.D.A.Y.</string>
-    <string name="stop_service">DISENGAGE F.R.I.D.A.Y.</string>
+    <string name="start_service">Start Friday</string>
+    <string name="stop_service">Stop Friday</string>
     <string name="permission_overlay_title">Screen Overlay Permission</string>
     <string name="permission_mic_title">Microphone Access</string>
     <string name="listening">Listening to Sir…</string>
     <string name="analyzing">Scanning display, Sir…</string>
-    <string name="accessibility_service_description">Enables F.R.I.D.A.Y. to dictate and auto-type text directly into chats, notes, and input fields upon your voice command.</string>
-    <string name="widget_description">Live Weather &amp; Tactical System HUD for F.R.I.D.A.Y.</string>
+    <string name="accessibility_service_description">Lets Friday type for you, count reels, run the Instagram detox and read the text on screen for Edith.</string>
+    <string name="widget_description">Time, weather and Friday</string>
 </resources>

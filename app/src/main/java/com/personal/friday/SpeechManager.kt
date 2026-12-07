@@ -26,7 +26,7 @@ class SpeechManager(
     private var isUserWantingToListen = false
     private var retryCount = 0
 
-    // Watchdog to prevent indefinite hang on "Initializing mic..." if Phone Management / OEM Call Recorder locks the audio hardware
+    // Watchdog to prevent indefinite hang on "Starting the mic" if Phone Management / OEM Call Recorder locks the audio hardware
     private val micInitTimeoutRunnable = Runnable {
         if (isUserWantingToListen) {
             Log.w("SpeechManager", "Mic initialization timed out after 4500ms. Hardware mic likely locked by OEM Phone Management.")
@@ -97,7 +97,7 @@ class SpeechManager(
                     Log.d("SpeechManager", "onReadyForSpeech: Mic is hot and listening")
                     retryCount = 0
                     if (com.personal.friday.telephony.FridayTelephonyManager.isProxyActive) {
-                        onStatus("Listening to caller...")
+                        onStatus("Listening to the caller")
                     } else {
                         onStatus("Listening to Sir… (Boliye Sir)")
                     }
@@ -108,9 +108,9 @@ class SpeechManager(
                     Log.d("SpeechManager", "onBeginningOfSpeech: Speech detected")
                     onCallerBargeIn?.invoke()
                     if (com.personal.friday.telephony.FridayTelephonyManager.isProxyActive) {
-                        onStatus("Caller speaking...")
+                        onStatus("Caller is speaking")
                     } else {
-                        onStatus("Voice receiving, Sir...")
+                        onStatus("Listening, Sir")
                     }
                 }
 
@@ -121,7 +121,7 @@ class SpeechManager(
                 override fun onEndOfSpeech() {
                     if (!isUserWantingToListen) return
                     Log.d("SpeechManager", "onEndOfSpeech")
-                    onStatus("Processing voice...")
+                    onStatus("One second, Sir")
                 }
 
                 override fun onError(error: Int) {
@@ -157,7 +157,7 @@ class SpeechManager(
                     if (error == SpeechRecognizer.ERROR_CLIENT && retryCount < 2) {
                         retryCount++
                         Log.d("SpeechManager", "Binding in progress, retrying startListening once in 350ms (retry=$retryCount)")
-                        onStatus("Connecting voice engine...")
+                        onStatus("Starting the mic")
                         mainHandler.postDelayed({
                             if (isUserWantingToListen) {
                                 initRecognizer()
@@ -252,7 +252,7 @@ class SpeechManager(
             mainHandler.postDelayed(micInitTimeoutRunnable, 4500L)
             val intent = buildRecognizerIntent()
             speechRecognizer?.startListening(intent)
-            onStatus("Initializing mic...")
+            onStatus("Starting the mic")
             onListeningStateChanged?.invoke(true)
         } catch (e: Exception) {
             mainHandler.removeCallbacks(micInitTimeoutRunnable)

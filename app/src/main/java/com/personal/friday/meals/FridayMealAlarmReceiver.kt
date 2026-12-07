@@ -108,16 +108,16 @@ class FridayMealAlarmReceiver : BroadcastReceiver() {
                 )
 
                 val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-                    .setSmallIcon(R.drawable.ic_friday_bubble)
-                    .setContentTitle("F.R.I.D.A.Y. • $mealName")
+                    .setSmallIcon(R.drawable.ic_friday_mark)
+                    .setContentTitle(mealName)
                     .setContentText(dialogue)
                     .setStyle(NotificationCompat.BigTextStyle().bigText(dialogue))
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setCategory(NotificationCompat.CATEGORY_ALARM)
                     .setAutoCancel(true)
                     .setContentIntent(openAppPendingIntent)
-                    .addAction(R.drawable.ic_friday_bubble, "✅ KHA LIYA", confirmPendingIntent)
-                    .addAction(R.drawable.ic_friday_bubble, "⏳ 15M SNOOZE", snoozePendingIntent)
+                    .addAction(R.drawable.ic_friday_mark, "Kha liya", confirmPendingIntent)
+                    .addAction(R.drawable.ic_friday_mark, "15 min baad", snoozePendingIntent)
                     .build()
 
                 notificationManager.notify(notifId, notification)
@@ -186,10 +186,10 @@ class FridayMealAlarmReceiver : BroadcastReceiver() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "F.R.I.D.A.Y. Bio-Fuel Reminders",
+                "Meals",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "High-priority meal alerts and nutrition notifications for Sir"
+                description = "Meal reminders"
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 200, 100, 300)
             }

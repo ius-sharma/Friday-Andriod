@@ -1,19 +1,108 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <style name="Theme.Friday" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/stark_cyan</item>
-        <item name="colorPrimaryVariant">@color/stark_cyan_dark</item>
-        <item name="colorOnPrimary">@color/stark_bg_dark</item>
-        <item name="android:statusBarColor">@color/stark_bg_dark</item>
-        <item name="android:windowBackground">@color/stark_bg_dark</item>
+    <style name="Theme.Friday" parent="Theme.MaterialComponents.NoActionBar">
+        <item name="colorPrimary">@color/friday_accent</item>
+        <item name="colorPrimaryVariant">@color/friday_accent</item>
+        <item name="colorOnPrimary">@color/friday_bg</item>
+        <item name="colorSecondary">@color/friday_accent</item>
+        <item name="colorOnSecondary">@color/friday_bg</item>
+        <item name="colorSurface">@color/friday_surface</item>
+        <item name="android:statusBarColor">@color/friday_bg</item>
+        <item name="android:navigationBarColor">@color/friday_bg</item>
+        <item name="android:windowBackground">@color/friday_bg</item>
     </style>
 
     <style name="Theme.Friday.BottomSheetDialog" parent="Theme.Design.BottomSheetDialog">
         <item name="bottomSheetStyle">@style/Theme.Friday.BottomSheet</item>
         <item name="android:windowIsFloating">false</item>
-        <item name="android:navigationBarColor">#161616</item>
+        <item name="android:windowSoftInputMode">adjustResize</item>
+        <item name="android:navigationBarColor">@color/friday_surface</item>
     </style>
 
     <style name="Theme.Friday.BottomSheet" parent="Widget.Design.BottomSheet.Modal">
-        <item name="android:background">@drawable/bg_cyber_bottom_sheet</item>
+        <item name="android:background">@android:color/transparent</item>
+    </style>
+
+    <style name="Friday.Text.Title" parent="">
+        <item name="android:fontFamily">@font/geist_medium</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textColor">@color/friday_text</item>
+        <item name="android:textSize">28sp</item>
+    </style>
+
+    <style name="Friday.Text.Figure" parent="">
+        <item name="android:fontFamily">@font/geist_medium</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textColor">@color/friday_text</item>
+        <item name="android:textSize">24sp</item>
+        <item name="android:fontFeatureSettings">"tnum"</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
+    </style>
+
+    <style name="Friday.Text.Body" parent="">
+        <item name="android:fontFamily">@font/geist_regular</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textColor">@color/friday_text</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:paddingBottom">4dp</item>
+    </style>
+
+    <style name="Friday.Text.Caption" parent="">
+        <item name="android:fontFamily">@font/geist_regular</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textColor">@color/friday_text_2</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:fontFeatureSettings">"tnum"</item>
+    </style>
+
+    <style name="Friday.Text.Small" parent="">
+        <item name="android:fontFamily">@font/geist_regular</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textColor">@color/friday_text_3</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+
+    <style name="Friday.Text.Heading" parent="">
+        <item name="android:fontFamily">@font/geist_medium</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textColor">@color/friday_text</item>
+        <item name="android:textSize">20sp</item>
+    </style>
+
+    <style name="Friday.Text.Section" parent="">
+        <item name="android:fontFamily">@font/geist_medium</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textColor">@color/friday_text</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+
+    <style name="Friday.Text.Row" parent="">
+        <item name="android:fontFamily">@font/geist_regular</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textColor">@color/friday_text</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+
+    <style name="Friday.Text.Reply" parent="">
+        <item name="android:fontFamily">@font/geist_regular</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textColor">@color/friday_text</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:lineSpacingExtra">5sp</item>
+    </style>
+
+    <style name="Friday.Text.Whisper" parent="">
+        <item name="android:fontFamily">@font/geist_regular</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textColor">@color/friday_text</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:lineSpacingExtra">4sp</item>
+    </style>
+
+    <style name="Friday.Text.Action" parent="">
+        <item name="android:fontFamily">@font/geist_medium</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textColor">@color/friday_text</item>
+        <item name="android:textSize">14sp</item>
     </style>
 </resources>

@@ -1,254 +1,199 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/cardRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_margin="16dp"
-    android:background="@drawable/bg_hud_card"
-    android:elevation="16dp"
-    android:orientation="vertical">
+    android:paddingHorizontal="12dp">
 
-    <!-- Top HUD Header Bar -->
-    <RelativeLayout
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingBottom="8dp">
+        android:background="@drawable/bg_overlay"
+        android:paddingStart="16dp"
+        android:paddingTop="12dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="16dp"
+        android:orientation="vertical">
 
         <LinearLayout
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_alignParentStart="true"
-            android:layout_centerVertical="true"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <ImageView
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:src="@drawable/ic_friday_bubble" />
-
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/angaar_idle" />
             <TextView
-                android:id="@+id/tvHeaderTitle"
-                android:layout_width="wrap_content"
+                style="@style/Friday.Text.Row"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.1"
-                android:text="F.R.I.D.A.Y."
-                android:textColor="@color/stark_cyan"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:text="Friday"
+                android:layout_weight="1"
+                android:layout_marginStart="8dp" />
+            <ImageButton
+                android:id="@+id/btnTypeInApp"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Type into the open app"
+                android:scaleType="center"
+                android:src="@drawable/ic_act_type"
+                android:tint="@color/friday_text_2" />
+            <ImageButton
+                android:id="@+id/btnTtsReplay"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Say it again"
+                android:scaleType="center"
+                android:src="@drawable/ic_volume"
+                android:tint="@color/friday_text_2" />
+            <ImageButton
+                android:id="@+id/btnCloseCard"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Close"
+                android:scaleType="center"
+                android:src="@drawable/ic_close"
+                android:tint="@color/friday_text_2" />
         </LinearLayout>
-
-        <LinearLayout
+        <TextView
+            style="@style/Friday.Text.Caption"
+            android:id="@+id/tvUserQuery"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_alignParentEnd="true"
-            android:layout_centerVertical="true"
+            android:text="Ready, Sir"
+            android:layout_marginTop="12dp"
+            android:ellipsize="end"
+            android:maxLines="2" />
+        <ProgressBar
+            style="?android:attr/progressBarStyleHorizontal"
+            android:id="@+id/progressBar"
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:layout_marginTop="8dp"
+            android:indeterminate="true"
+            android:indeterminateTint="@color/friday_accent"
+            android:visibility="gone" />
+        <com.personal.friday.MaxHeightScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:scrollbars="none">
+
+            <TextView
+                style="@style/Friday.Text.Reply"
+                android:id="@+id/tvResponseContent"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Ask me anything, or tap the mic" />
+        </com.personal.friday.MaxHeightScrollView>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:id="@+id/btnToggleOverwatch"
+                android:background="?attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:paddingEnd="16dp"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:id="@+id/ivOverwatchStatus"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_sys_edith"
+                    app:tint="@color/friday_text_3" />
+                <TextView
+                    style="@style/Friday.Text.Caption"
+                    android:id="@+id/tvOverwatchBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Edith on"
+                    android:layout_marginStart="8dp" />
+            </LinearLayout>
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:id="@+id/layoutReelBadge"
+                android:background="?attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:paddingEnd="16dp"
+                android:visibility="gone"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_sys_reels"
+                    app:tint="@color/friday_text_3" />
+                <TextView
+                    style="@style/Friday.Text.Caption"
+                    android:id="@+id/tvReelCounterBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="0 of 10 reels"
+                    android:layout_marginStart="8dp" />
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <!-- Inject Text into Active Field -->
+            <EditText
+                android:id="@+id/etQuickQuestion"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:background="@drawable/bg_input_field"
+                android:fontFamily="@font/geist_regular"
+                android:hint="Ask Friday"
+                android:paddingHorizontal="16dp"
+                android:textColor="@color/friday_text"
+                android:textColorHint="@color/friday_text_3"
+                android:textSize="15sp"
+                android:layout_weight="1"
+                android:imeOptions="actionSend"
+                android:inputType="text" />
             <ImageButton
-                android:id="@+id/btnTypeInApp"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:background="@drawable/bg_icon_button_ripple"
-                android:contentDescription="Type into Active App"
-                android:padding="6dp"
-                android:src="@android:drawable/ic_menu_edit"
-                android:tint="@color/stark_cyan" />
-
-            <!-- Read Out / Replay Voice -->
+                android:id="@+id/btnQuickSend"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/bg_btn_raised"
+                android:contentDescription="Send"
+                android:scaleType="center"
+                android:src="@drawable/ic_send"
+                android:tint="@color/friday_text"
+                android:layout_marginStart="8dp" />
             <ImageButton
-                android:id="@+id/btnTtsReplay"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/bg_icon_button_ripple"
-                android:contentDescription="Replay Voice"
-                android:padding="6dp"
-                android:src="@drawable/ic_volume" />
-
-            <!-- Close Card -->
-            <ImageButton
-                android:id="@+id/btnCloseCard"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/bg_icon_button_ripple"
-                android:contentDescription="Close HUD"
-                android:padding="6dp"
-                android:src="@drawable/ic_close" />
+                android:id="@+id/btnQuickMic"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/bg_btn_light"
+                android:contentDescription="Speak to Friday"
+                android:scaleType="center"
+                android:src="@drawable/ic_mic"
+                android:tint="@color/friday_bg"
+                android:layout_marginStart="8dp" />
         </LinearLayout>
-    </RelativeLayout>
-
-    <!-- Divider Line -->
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="#40FF6D00" />
-
-    <!-- Sentry ON / OFF Bar (Positioned Below Line) -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <LinearLayout
-            android:id="@+id/btnToggleOverwatch"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minHeight="32dp"
-            android:background="@drawable/bg_overwatch_pill"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center_vertical"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="5dp">
-
-            <View
-                android:id="@+id/dotOverwatchStatus"
-                android:layout_width="7dp"
-                android:layout_height="7dp"
-                android:background="@drawable/bg_dot_active" />
-
-            <TextView
-                android:id="@+id/tvOverwatchBadge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="7dp"
-                android:fontFamily="sans-serif-medium"
-                android:gravity="center_vertical"
-                android:includeFontPadding="false"
-                android:letterSpacing="0.08"
-                android:text="E.D.I.T.H.: ON"
-                android:textColor="#FFFFFF"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/layoutReelBadge"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:minHeight="32dp"
-            android:background="@drawable/bg_overwatch_pill"
-            android:gravity="center_vertical"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="5dp"
-            android:visibility="gone">
-
-            <TextView
-                android:id="@+id/tvReelCounterBadge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:gravity="center_vertical"
-                android:includeFontPadding="false"
-                android:letterSpacing="0.08"
-                android:text="🎬 REELS: 0/10"
-                android:textColor="#FF6D00"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/tvOverwatchHint"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:layout_weight="1"
-            android:text="Auto screen sentry • Tap to toggle"
-            android:textColor="@color/stark_text_dim"
-            android:textSize="11sp" />
     </LinearLayout>
-
-    <!-- Status / User Query Banner -->
-    <TextView
-        android:id="@+id/tvUserQuery"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:text="Sir: Ready to scan"
-        android:textColor="@color/stark_gold"
-        android:textSize="13sp"
-        android:textStyle="italic" />
-
-    <!-- Progress / Scanning Bar -->
-    <ProgressBar
-        android:id="@+id/progressBar"
-        style="?android:attr/progressBarStyleHorizontal"
-        android:layout_width="match_parent"
-        android:layout_height="4dp"
-        android:layout_marginTop="6dp"
-        android:indeterminate="true"
-        android:indeterminateTint="@color/stark_cyan"
-        android:visibility="gone" />
-
-    <!-- Friday's Tactical Response Text -->
-    <ScrollView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:maxHeight="260dp">
-
-        <TextView
-            android:id="@+id/tvResponseContent"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:lineSpacingExtra="4dp"
-            android:text="Ready for orders, Sir. Tap the mic or ask me anything."
-            android:textColor="@color/stark_text_white"
-            android:textSize="14sp" />
-    </ScrollView>
-
-    <!-- Bottom Input & Action Bar -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <!-- Mic Button -->
-        <ImageButton
-            android:id="@+id/btnQuickMic"
-            android:layout_width="42dp"
-            android:layout_height="42dp"
-            android:background="@drawable/bg_button_stark"
-            android:contentDescription="Speak to Friday"
-            android:padding="9dp"
-            android:src="@drawable/ic_mic" />
-
-        <!-- Text Input -->
-        <EditText
-            android:id="@+id/etQuickQuestion"
-            android:layout_width="0dp"
-            android:layout_height="42dp"
-            android:layout_marginHorizontal="8dp"
-            android:layout_weight="1"
-            android:background="@drawable/bg_input_field"
-            android:hint="Ask Friday anything or scan screen..."
-            android:imeOptions="actionSend"
-            android:inputType="text"
-            android:paddingHorizontal="12dp"
-            android:textColor="@color/stark_text_white"
-            android:textColorHint="@color/stark_text_dim"
-            android:textSize="13sp" />
-
-        <!-- Send Button -->
-        <ImageButton
-            android:id="@+id/btnQuickSend"
-            android:layout_width="42dp"
-            android:layout_height="42dp"
-            android:background="@drawable/bg_button_stark"
-            android:contentDescription="Send"
-            android:padding="10dp"
-            android:src="@drawable/ic_send" />
-    </LinearLayout>
-
-</LinearLayout>
+</FrameLayout>

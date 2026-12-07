@@ -7,8 +7,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
-import android.graphics.Color
-import android.graphics.Rect
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.BatteryManager
@@ -19,66 +17,45 @@ import android.os.Looper
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.view.View
-import android.view.animation.DecelerateInterpolator
 import android.widget.Button
-import android.widget.FrameLayout
 import android.widget.ImageButton
-import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import com.personal.friday.detox.FridayDetoxManager
 import java.util.Calendar
 import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var layoutHeader: View
-    private lateinit var tvGreeting: TextView
     private lateinit var tvTitle: TextView
-    private lateinit var tvSubtitle: TextView
-    private lateinit var layoutCoreBadge: View
-    private lateinit var dotCoreStatus: View
-    private lateinit var tvCoreBadge: TextView
+    private lateinit var tvGreeting: TextView
     private lateinit var btnOpenSettings: ImageButton
+    private lateinit var systemStack: SystemStackView
+    private lateinit var tvStackRead: TextView
 
-    private lateinit var flOrbContainer: FrameLayout
-    private lateinit var particleOrbView: ParticleOrbView
-    private lateinit var particleView: NanotechParticleView
-    private lateinit var tvCoreStatus: TextView
-    private lateinit var tvOrbHint: TextView
+    private lateinit var rowVoice: SystemRow
+    private lateinit var rowEdith: SystemRow
+    private lateinit var rowReels: SystemRow
+    private lateinit var rowDetox: SystemRow
+    private val rows get() = listOf(rowVoice, rowEdith, rowReels, rowDetox)
 
-    private lateinit var tvSectionSentinels: TextView
-    private lateinit var layoutBentoRow1: View
-    private lateinit var cardSentry: View
-    private lateinit var tvSentryStatus: TextView
-    private lateinit var cardDoomscroll: View
-    private lateinit var tvDoomscrollStatus: TextView
-    private lateinit var tvDoomscrollMetric: TextView
-    private lateinit var pbDoomscroll: ProgressBar
-
-    private lateinit var tvSectionVitals: TextView
-    private lateinit var layoutBentoRow2: View
-    private lateinit var cardTelemetryPower: View
     private lateinit var tvBatteryPercent: TextView
-    private lateinit var pbBattery: ProgressBar
     private lateinit var tvThermalStatus: TextView
-    private lateinit var cardTelemetryMemory: View
     private lateinit var tvRamUsage: TextView
-    private lateinit var pbRam: ProgressBar
     private lateinit var tvRamState: TextView
 
-    private lateinit var tvSectionActions: TextView
-    private lateinit var layoutBentoRow3: View
     private lateinit var chipWhatsApp: View
     private lateinit var chipMusic: View
     private lateinit var chipAutoType: View
     private lateinit var chipSyncWidget: View
 
-    private lateinit var layoutBottomDock: View
+    private lateinit var btnStop: Button
     private lateinit var btnToggleService: Button
 
+    private var selectedLayer: Int? = null
     private var isServiceRunning = false
     private var tts: TextToSpeech? = null
     private var isTtsReady = false
@@ -114,7 +91,7 @@ class MainActivity : AppCompatActivity() {
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
             startFridayService(result.resultCode, result.data!!)
         } else {
-            Toast.makeText(this, "Screen capture permission denied, Sir.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Friday needs screen capture to start, Sir", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -135,10 +112,6 @@ class MainActivity : AppCompatActivity() {
         updateDynamicGreeting()
         updateTelemetry()
 
-        if (savedInstanceState == null) {
-            startNanotechEntranceAnimation()
-        }
-
         if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             locationPermissionLauncher.launch(arrayOf(
                 android.Manifest.permission.ACCESS_COARSE_LOCATION,
@@ -152,14 +125,12 @@ class MainActivity : AppCompatActivity() {
         updateDynamicGreeting()
         updateServiceStateUI()
         updateTelemetry()
-        particleOrbView.startLoop()
         telemetryHandler.removeCallbacks(telemetryRunnable)
         telemetryHandler.post(telemetryRunnable)
     }
 
     override fun onPause() {
         super.onPause()
-        particleOrbView.stopLoop()
         telemetryHandler.removeCallbacks(telemetryRunnable)
     }
 
@@ -177,55 +148,28 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun initViews() {
-        // Header
-        layoutHeader = findViewById(R.id.layoutHeader)
-        tvGreeting = findViewById(R.id.tvGreeting)
         tvTitle = findViewById(R.id.tvTitle)
-        tvSubtitle = findViewById(R.id.tvSubtitle)
-        layoutCoreBadge = findViewById(R.id.layoutCoreBadge)
-        dotCoreStatus = findViewById(R.id.dotCoreStatus)
-        tvCoreBadge = findViewById(R.id.tvCoreBadge)
+        tvGreeting = findViewById(R.id.tvGreeting)
         btnOpenSettings = findViewById(R.id.btnOpenSettings)
+        systemStack = findViewById(R.id.systemStack)
+        tvStackRead = findViewById(R.id.tvStackRead)
 
-        // Hero Orb
-        flOrbContainer = findViewById(R.id.flOrbContainer)
-        particleOrbView = findViewById(R.id.particleOrbView)
-        particleView = findViewById(R.id.particleView)
-        tvCoreStatus = findViewById(R.id.tvCoreStatus)
-        tvOrbHint = findViewById(R.id.tvOrbHint)
+        rowVoice = SystemRow(findViewById(R.id.rowVoice), "Voice", R.drawable.ic_sys_voice)
+        rowEdith = SystemRow(findViewById(R.id.rowEdith), "Edith", R.drawable.ic_sys_edith)
+        rowReels = SystemRow(findViewById(R.id.rowReels), "Reel guard", R.drawable.ic_sys_reels)
+        rowDetox = SystemRow(findViewById(R.id.rowDetox), "Instagram detox", R.drawable.ic_sys_detox)
 
-        // Bento Row 1: Sentinels
-        tvSectionSentinels = findViewById(R.id.tvSectionSentinels)
-        layoutBentoRow1 = findViewById(R.id.layoutBentoRow1)
-        cardSentry = findViewById(R.id.cardSentry)
-        tvSentryStatus = findViewById(R.id.tvSentryStatus)
-        cardDoomscroll = findViewById(R.id.cardDoomscroll)
-        tvDoomscrollStatus = findViewById(R.id.tvDoomscrollStatus)
-        tvDoomscrollMetric = findViewById(R.id.tvDoomscrollMetric)
-        pbDoomscroll = findViewById(R.id.pbDoomscroll)
-
-        // Bento Row 2: Vitals
-        tvSectionVitals = findViewById(R.id.tvSectionVitals)
-        layoutBentoRow2 = findViewById(R.id.layoutBentoRow2)
-        cardTelemetryPower = findViewById(R.id.cardTelemetryPower)
         tvBatteryPercent = findViewById(R.id.tvBatteryPercent)
-        pbBattery = findViewById(R.id.pbBattery)
         tvThermalStatus = findViewById(R.id.tvThermalStatus)
-        cardTelemetryMemory = findViewById(R.id.cardTelemetryMemory)
         tvRamUsage = findViewById(R.id.tvRamUsage)
-        pbRam = findViewById(R.id.pbRam)
         tvRamState = findViewById(R.id.tvRamState)
 
-        // Bento Row 3: Actions
-        tvSectionActions = findViewById(R.id.tvSectionActions)
-        layoutBentoRow3 = findViewById(R.id.layoutBentoRow3)
         chipWhatsApp = findViewById(R.id.chipWhatsApp)
         chipMusic = findViewById(R.id.chipMusic)
         chipAutoType = findViewById(R.id.chipAutoType)
         chipSyncWidget = findViewById(R.id.chipSyncWidget)
 
-        // Bottom Dock
-        layoutBottomDock = findViewById(R.id.layoutBottomDock)
+        btnStop = findViewById(R.id.btnStop)
         btnToggleService = findViewById(R.id.btnToggleService)
 
         // Settings Transition
@@ -239,68 +183,42 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Orb Click Neural Link
-        particleOrbView.onOrbClickListener = {
-            tvCoreStatus.text = "NEURAL LINK ACTIVE • LISTENING"
-            tvCoreStatus.setTextColor(getColor(R.color.stark_cyan))
-            if (isTtsReady) {
-                tts?.speak("All systems nominal, Sir. Online and ready.", TextToSpeech.QUEUE_FLUSH, null, "orb_click")
-            }
-            flOrbContainer.postDelayed({
-                updateServiceStateUI()
-            }, 3000)
+        systemStack.onLayerSelected = { layer ->
+            selectedLayer = layer
+            updateStackRead()
+        }
+        systemStack.setOnClickListener {
+            speak(if (FridayOverlayService.isRunning) "Online and ready, Sir." else "Standing by, Sir.")
         }
 
-        // Bento Card Clicks
-        cardSentry.setOnClickListener {
-            val prefs = getSharedPreferences("friday_prefs", Context.MODE_PRIVATE)
-            val current = prefs.getBoolean("overwatch_enabled", true)
-            val newState = !current
-            prefs.edit().putBoolean("overwatch_enabled", newState).apply()
-            if (FridayOverlayService.isRunning) {
-                val updateIntent = Intent(this, FridayOverlayService::class.java).apply {
-                    action = FridayOverlayService.ACTION_UPDATE_OVERWATCH
-                    putExtra(FridayOverlayService.EXTRA_OVERWATCH_ENABLED, newState)
-                }
-                startService(updateIntent)
-            }
+        rowVoice.root.setOnClickListener {
+            val on = togglePref("wakeword_enabled")
+            notifyService(FridayOverlayService.ACTION_UPDATE_WAKEWORD, FridayOverlayService.EXTRA_WAKEWORD_ENABLED, on)
+            speak(if (on) "Wake word on, Sir." else "Wake word off, Sir.")
+        }
+        rowEdith.root.setOnClickListener {
+            val on = togglePref("overwatch_enabled")
+            notifyService(FridayOverlayService.ACTION_UPDATE_OVERWATCH, FridayOverlayService.EXTRA_OVERWATCH_ENABLED, on)
+            speak(if (on) "Edith active, Sir." else "Edith paused, Sir.")
+        }
+        rowReels.root.setOnClickListener {
+            if (!ensureAccessibility()) return@setOnClickListener
+            val on = togglePref("doomscroll_enabled")
+            notifyService(FridayOverlayService.ACTION_UPDATE_DOOMSCROLL, FridayOverlayService.EXTRA_DOOMSCROLL_ENABLED, on)
+            speak(if (on) "Reel guard on, Sir." else "Reel guard paused, Sir.")
+        }
+        rowDetox.root.setOnClickListener {
+            if (!ensureAccessibility()) return@setOnClickListener
+            val on = !FridayDetoxManager.isDetoxEnabled(this)
+            FridayDetoxManager.setDetoxEnabled(this, on)
             updateServiceStateUI()
-            val statusMsg = if (newState) "E.D.I.T.H. Defense Matrix ACTIVE, Sir." else "E.D.I.T.H. Standby, Sir."
-            val ttsMsg = if (newState) "Edith Defense Matrix ACTIVE, Sir." else "Edith Standby, Sir."
-            Toast.makeText(this, statusMsg, Toast.LENGTH_SHORT).show()
-            if (isTtsReady) tts?.speak(ttsMsg, TextToSpeech.QUEUE_FLUSH, null, "sentry_toggle")
+            speak(if (on) "Detox on, Sir." else "Detox paused, Sir.")
         }
-        cardSentry.setOnLongClickListener {
-            startActivity(Intent(this, SettingsActivity::class.java))
-            true
-        }
-
-        cardDoomscroll.setOnClickListener {
-            if (!isAccessibilityServiceEnabled()) {
-                val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                startActivity(intent)
-                Toast.makeText(this, "Enable F.R.I.D.A.Y. Accessibility to arm Reel Guard", Toast.LENGTH_LONG).show()
-            } else {
-                val prefs = getSharedPreferences("friday_prefs", Context.MODE_PRIVATE)
-                val current = prefs.getBoolean("doomscroll_enabled", true)
-                val newState = !current
-                prefs.edit().putBoolean("doomscroll_enabled", newState).apply()
-                if (FridayOverlayService.isRunning) {
-                    val updateIntent = Intent(this, FridayOverlayService::class.java).apply {
-                        action = FridayOverlayService.ACTION_UPDATE_DOOMSCROLL
-                        putExtra(FridayOverlayService.EXTRA_DOOMSCROLL_ENABLED, newState)
-                    }
-                    startService(updateIntent)
-                }
-                updateServiceStateUI()
-                val statusMsg = if (newState) "Reel Doomscroll Guard ARMED, Sir." else "Reel Doomscroll Guard PAUSED, Sir."
-                Toast.makeText(this, statusMsg, Toast.LENGTH_SHORT).show()
-                if (isTtsReady) tts?.speak(statusMsg, TextToSpeech.QUEUE_FLUSH, null, "doomscroll_toggle")
+        rows.forEach { row ->
+            row.root.setOnLongClickListener {
+                startActivity(Intent(this, SettingsActivity::class.java))
+                true
             }
-        }
-        cardDoomscroll.setOnLongClickListener {
-            startActivity(Intent(this, SettingsActivity::class.java))
-            true
         }
 
         // Quick Action Chips Clicks
@@ -309,12 +227,12 @@ class MainActivity : AppCompatActivity() {
                 val launchIntent = packageManager.getLaunchIntentForPackage("com.whatsapp")
                 if (launchIntent != null) {
                     startActivity(launchIntent)
-                    if (isTtsReady) tts?.speak("Opening WhatsApp, Sir.", TextToSpeech.QUEUE_FLUSH, null, "chip_wa")
+                    speak("Opening WhatsApp, Sir.")
                 } else {
-                    Toast.makeText(this, "WhatsApp is not installed on this device.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "WhatsApp is not installed", Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
-                Toast.makeText(this, "Unable to launch WhatsApp.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Could not open WhatsApp", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -322,30 +240,30 @@ class MainActivity : AppCompatActivity() {
             try {
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=trending+music"))
                 startActivity(intent)
-                if (isTtsReady) tts?.speak("Opening music, Sir.", TextToSpeech.QUEUE_FLUSH, null, "chip_music")
+                speak("Opening music, Sir.")
             } catch (e: Exception) {
-                Toast.makeText(this, "Unable to launch music player.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Could not open YouTube", Toast.LENGTH_SHORT).show()
             }
         }
 
         chipAutoType.setOnClickListener {
             val isA11yEnabled = isAccessibilityServiceEnabled()
             val msg = if (isA11yEnabled) {
-                "Smart Auto-Type is Active! Say 'type [your text]' in any chat, Sir."
+                "Say 'type' and your message in any chat, Sir"
             } else {
-                "Enable F.R.I.D.A.Y. Accessibility in Settings to use Smart Auto-Type."
+                "Turn on Friday in Accessibility settings to use auto-type"
             }
             Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-            if (isTtsReady) tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "chip_autotype")
+            speak(msg)
         }
 
         chipSyncWidget.setOnClickListener {
             com.personal.friday.widget.FridayHudWidgetProvider.triggerAsyncWeatherRefresh(this)
-            Toast.makeText(this, "HUD Widget refreshed with latest telemetry, Sir.", Toast.LENGTH_SHORT).show()
-            if (isTtsReady) tts?.speak("HUD Widget synchronized, Sir.", TextToSpeech.QUEUE_FLUSH, null, "chip_sync")
+            Toast.makeText(this, "Refreshing the widget", Toast.LENGTH_SHORT).show()
+            speak("Refreshing the widget, Sir.")
         }
 
-        // Toggle Service Button
+        btnStop.setOnClickListener { stopFridayService() }
         btnToggleService.setOnClickListener {
             if (isServiceRunning && FridayOverlayService.hasScreenCapture) {
                 stopFridayService()
@@ -353,6 +271,34 @@ class MainActivity : AppCompatActivity() {
                 checkPermissionsAndStart()
             }
         }
+    }
+
+    private fun speak(text: String) {
+        if (isTtsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "home")
+    }
+
+    private fun togglePref(key: String): Boolean {
+        val prefs = getSharedPreferences("friday_prefs", Context.MODE_PRIVATE)
+        val newState = !prefs.getBoolean(key, true)
+        prefs.edit().putBoolean(key, newState).apply()
+        updateServiceStateUI()
+        return newState
+    }
+
+    private fun notifyService(serviceAction: String, extra: String, enabled: Boolean) {
+        if (!FridayOverlayService.isRunning) return
+        startService(Intent(this, FridayOverlayService::class.java).apply {
+            action = serviceAction
+            putExtra(extra, enabled)
+        })
+    }
+
+    /** Reel guard and detox read the foreground app through accessibility. */
+    private fun ensureAccessibility(): Boolean {
+        if (isAccessibilityServiceEnabled()) return true
+        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        Toast.makeText(this, "Turn on Friday here first", Toast.LENGTH_LONG).show()
+        return false
     }
 
     private fun isAccessibilityServiceEnabled(): Boolean {
@@ -376,11 +322,11 @@ class MainActivity : AppCompatActivity() {
     private fun updateDynamicGreeting() {
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         val greeting = when (hour) {
-            in 5..11 -> "GOOD MORNING, SIR"
-            in 12..16 -> "GOOD AFTERNOON, SIR"
-            in 17..21 -> "GOOD EVENING, SIR"
-            in 22..23 -> "LATE NIGHT, SIR"
-            else -> "SYSTEMS ON STANDBY, SIR"
+            in 5..11 -> "Good morning, Sir"
+            in 12..16 -> "Good afternoon, Sir"
+            in 17..21 -> "Good evening, Sir"
+            in 22..23 -> "Late night, Sir"
+            else -> "Still up, Sir"
         }
         tvGreeting.text = greeting
     }
@@ -403,14 +349,13 @@ class MainActivity : AppCompatActivity() {
                 val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
                         status == BatteryManager.BATTERY_STATUS_FULL
 
-                val chargingText = if (isCharging) "Charging" else "Optimal"
+                val temperature = String.format(Locale.US, "%.1f°C", tempCelsius)
                 tvBatteryPercent.text = "$batteryPct%"
-                pbBattery.progress = batteryPct
-                tvThermalStatus.text = "Thermals: ${String.format(Locale.US, "%.1f", tempCelsius)}°C • $chargingText"
+                tvThermalStatus.text = if (isCharging) "$temperature, charging" else temperature
             }
         } catch (_: Exception) {}
 
-        // 2. RAM / Neural Memory
+        // 2. Memory
         try {
             val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
             val memInfo = ActivityManager.MemoryInfo()
@@ -419,84 +364,103 @@ class MainActivity : AppCompatActivity() {
                 val totalGb = memInfo.totalMem / (1024.0 * 1024.0 * 1024.0)
                 val availGb = memInfo.availMem / (1024.0 * 1024.0 * 1024.0)
                 val usedGb = totalGb - availGb
-                val ramPct = ((usedGb / totalGb) * 100).toInt().coerceIn(0, 100)
-                tvRamUsage.text = String.format(Locale.US, "%.1f / %.1f GB", usedGb, totalGb)
-                pbRam.progress = ramPct
-                val memPressure = if (memInfo.lowMemory) "High" else "Nominal"
-                tvRamState.text = "Pressure: $memPressure"
+                tvRamUsage.text = String.format(Locale.US, "%.1f GB", usedGb)
+                tvRamState.text = if (memInfo.lowMemory) {
+                    "Running low"
+                } else {
+                    String.format(Locale.US, "of %.1f GB used", totalGb)
+                }
             }
         } catch (_: Exception) {}
     }
 
     private fun updateServiceStateUI() {
         isServiceRunning = FridayOverlayService.isRunning
+        val running = isServiceRunning
         val hasCapture = FridayOverlayService.hasScreenCapture
+        val hasAccessibility = isAccessibilityServiceEnabled()
         val prefs = getSharedPreferences("friday_prefs", Context.MODE_PRIVATE)
-        val isOverwatchEnabled = prefs.getBoolean("overwatch_enabled", true)
-        val isDoomscrollEnabled = prefs.getBoolean("doomscroll_enabled", true)
+        val voice = prefs.getBoolean("wakeword_enabled", true)
+        val edith = prefs.getBoolean("overwatch_enabled", true)
+        val reels = prefs.getBoolean("doomscroll_enabled", true)
+        val detox = FridayDetoxManager.isDetoxEnabled(this)
 
-        if (isServiceRunning) {
-            if (hasCapture) {
-                tvCoreStatus.text = "F.R.I.D.A.Y. ONLINE • E.D.I.T.H. ARMED"
-                tvCoreStatus.setTextColor(getColor(R.color.stark_cyan))
-                dotCoreStatus.setBackgroundResource(R.drawable.bg_dot_green)
-                tvCoreBadge.text = "E.D.I.T.H. ONLINE"
-                tvCoreBadge.setTextColor(Color.WHITE)
+        tvTitle.text = when {
+            !running -> "Friday is off"
+            voice -> "Friday is listening"
+            else -> "Friday is on"
+        }
 
-                tvSentryStatus.text = if (isOverwatchEnabled) "ACTIVE" else "STANDBY"
-                tvSentryStatus.setTextColor(if (isOverwatchEnabled) Color.parseColor("#00E676") else Color.parseColor("#BDBDBD"))
-
-                btnToggleService.text = "DEACTIVATE OVERLAY"
-                btnToggleService.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#C62828"))
-                btnToggleService.setTextColor(Color.WHITE)
-            } else {
-                tvCoreStatus.text = "OVERLAY ACTIVE • TAP TO ARM E.D.I.T.H."
-                tvCoreStatus.setTextColor(getColor(R.color.stark_gold))
-                dotCoreStatus.setBackgroundResource(R.drawable.bg_dot_active)
-                tvCoreBadge.text = "AWAITING E.D.I.T.H."
-                tvCoreBadge.setTextColor(Color.WHITE)
-
-                tvSentryStatus.text = "STANDBY"
-                tvSentryStatus.setTextColor(Color.parseColor("#BDBDBD"))
-
-                btnToggleService.text = "ARM E.D.I.T.H."
-                btnToggleService.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#FF6D00"))
-                btnToggleService.setTextColor(Color.BLACK)
+        rowVoice.show(
+            enabled = voice,
+            working = running && voice,
+            state = when {
+                !voice -> "Off"
+                !running -> "Starts with Friday"
+                else -> "Say “Friday” to wake it"
             }
-        } else {
-            tvCoreStatus.text = "ALL SYSTEMS NOMINAL • CORE AT 100%"
-            tvCoreStatus.setTextColor(getColor(R.color.stark_gold))
-            dotCoreStatus.setBackgroundResource(R.drawable.bg_dot_inactive)
-            tvCoreBadge.text = "STANDBY"
-            tvCoreBadge.setTextColor(getColor(R.color.stark_text_dim))
+        )
+        rowEdith.show(
+            enabled = edith,
+            working = running && edith && (hasCapture || hasAccessibility),
+            state = when {
+                !edith -> "Off"
+                !running -> "Starts with Friday"
+                hasCapture -> "Watches the screen and comments"
+                hasAccessibility -> "Reads text only, no screen capture"
+                else -> "Needs screen capture"
+            }
+        )
+        rowReels.show(
+            enabled = reels,
+            working = running && reels && hasAccessibility,
+            state = when {
+                !hasAccessibility -> "Needs accessibility access"
+                !reels -> "Off"
+                !running -> "Starts with Friday"
+                else -> "${FridayOverlayService.instance?.doomscrollReelCount ?: 0} of 10 reels"
+            }
+        )
+        // Detox runs from the accessibility service, so it works even while Friday is off.
+        rowDetox.show(
+            enabled = detox,
+            working = detox && hasAccessibility,
+            state = when {
+                !hasAccessibility -> "Needs accessibility access"
+                !detox -> "Off"
+                else -> detoxState()
+            }
+        )
 
-            tvSentryStatus.text = "OFFLINE"
-            tvSentryStatus.setTextColor(Color.parseColor("#757575"))
+        systemStack.setActive(rows.map { it.working }.toBooleanArray())
+        updateStackRead()
 
-            btnToggleService.text = "INITIALIZE OVERLAY"
-            btnToggleService.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#FF6D00"))
-            btnToggleService.setTextColor(Color.BLACK)
+        val needsCapture = running && !hasCapture
+        btnStop.visibility = if (needsCapture) View.VISIBLE else View.GONE
+        btnToggleService.text = when {
+            !running -> getString(R.string.start_service)
+            needsCapture -> "Allow screen capture"
+            else -> getString(R.string.stop_service)
         }
+        val quiet = running && hasCapture
+        btnToggleService.backgroundTintList =
+            ColorStateList.valueOf(getColor(if (quiet) R.color.friday_raised else R.color.friday_text))
+        btnToggleService.setTextColor(getColor(if (quiet) R.color.friday_text else R.color.friday_bg))
+    }
 
-        // Doomscroll telemetry
-        val reelsCount = FridayOverlayService.instance?.doomscrollReelCount ?: 0
-        val isA11yOk = isAccessibilityServiceEnabled()
-        if (!isA11yOk) {
-            tvDoomscrollStatus.text = "A11Y OFF"
-            tvDoomscrollStatus.setTextColor(Color.parseColor("#FF9100"))
-            tvDoomscrollMetric.text = "Tap to Arm Guard"
-            pbDoomscroll.progress = 0
-        } else if (isDoomscrollEnabled) {
-            tvDoomscrollStatus.text = "ARMED"
-            tvDoomscrollStatus.setTextColor(Color.parseColor("#00E676"))
-            tvDoomscrollMetric.text = "$reelsCount / 10 Reels"
-            pbDoomscroll.progress = reelsCount
-        } else {
-            tvDoomscrollStatus.text = "DISABLED"
-            tvDoomscrollStatus.setTextColor(Color.parseColor("#757575"))
-            tvDoomscrollMetric.text = "Guard Paused"
-            pbDoomscroll.progress = 0
+    private fun detoxState(): String {
+        val locked = FridayDetoxManager.getRemainingCooldownMillis(this)
+        if (locked > 0L) {
+            val minutes = (locked + 59_999L) / 60_000L
+            return if (minutes >= 60) "Locked for ${minutes / 60}h ${minutes % 60}m" else "Locked for $minutes min"
         }
+        val minutesLeft = (FridayDetoxManager.getRemainingUsageMillis(this) + 59_999L) / 60_000L
+        return "$minutesLeft min left"
+    }
+
+    private fun updateStackRead() {
+        val layer = selectedLayer
+        tvStackRead.text = if (layer != null) rows[layer].name else "${rows.count { it.working }} of ${rows.size} on"
     }
 
     private fun checkPermissionsAndStart() {
@@ -535,7 +499,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             startService(serviceIntent)
         }
-        flOrbContainer.postDelayed({
+        systemStack.postDelayed({
             updateServiceStateUI()
             try {
                 com.personal.friday.widget.FridayHudWidgetProvider.updateAllWidgets(this)
@@ -551,60 +515,11 @@ class MainActivity : AppCompatActivity() {
 
         val serviceIntent = Intent(this, FridayOverlayService::class.java)
         stopService(serviceIntent)
-        flOrbContainer.postDelayed({
+        systemStack.postDelayed({
             updateServiceStateUI()
             try {
                 com.personal.friday.widget.FridayHudWidgetProvider.updateAllWidgets(this)
             } catch (_: Exception) {}
         }, 300)
-    }
-
-    private fun startNanotechEntranceAnimation() {
-        val viewsToStagger = listOf(
-            layoutHeader,
-            flOrbContainer,
-            tvCoreStatus,
-            tvOrbHint,
-            tvSectionSentinels,
-            layoutBentoRow1,
-            tvSectionVitals,
-            layoutBentoRow2,
-            tvSectionActions,
-            layoutBentoRow3,
-            layoutBottomDock
-        )
-
-        viewsToStagger.forEach { v ->
-            v.alpha = 0f
-            v.translationY = 30f
-        }
-
-        flOrbContainer.post {
-            val orbRect = Rect()
-            flOrbContainer.getGlobalVisibleRect(orbRect)
-
-            val particleRect = Rect()
-            particleView.getGlobalVisibleRect(particleRect)
-
-            val targetCenterX = (orbRect.centerX() - particleRect.left).toFloat()
-            val targetCenterY = (orbRect.centerY() - particleRect.top).toFloat()
-            val targetRadius = orbRect.width() * 0.38f
-
-            particleView.startAssembleAnimation(targetCenterX, targetCenterY, targetRadius) {
-                // Orb assembly complete - trigger pulse!
-                particleOrbView.triggerPulse()
-
-                // Cascade cards entrance
-                viewsToStagger.forEachIndexed { index, view ->
-                    view.animate()
-                        .alpha(1f)
-                        .translationY(0f)
-                        .setStartDelay((index * 35).toLong())
-                        .setDuration(280)
-                        .setInterpolator(DecelerateInterpolator())
-                        .start()
-                }
-            }
-        }
     }
 }

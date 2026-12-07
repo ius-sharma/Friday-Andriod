@@ -1,63 +1,68 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.core.widget.NestedScrollView
+    xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_cyber_bottom_sheet"
-    android:orientation="vertical"
-    android:padding="20dp">
+    android:background="@drawable/bg_sheet">
 
-    <!-- Top Drag Handle -->
-    <View
-        android:layout_width="40dp"
-        android:layout_height="4dp"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginBottom="16dp"
-        android:background="@drawable/bg_dot_inactive" />
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:fontFamily="sans-serif-medium"
-        android:letterSpacing="0.08"
-        android:text="NEURAL CORE (GEMINI API KEY)"
-        android:textColor="@color/stark_cyan"
-        android:textSize="14sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:text="Required for visual screen analysis, reasoning, and conversational call proxy"
-        android:textColor="@color/stark_gold"
-        android:textSize="11sp" />
-
-    <EditText
-        android:id="@+id/etApiKeySheet"
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:layout_marginTop="16dp"
-        android:background="@drawable/bg_input_field"
-        android:hint="Paste your Gemini API Key here..."
-        android:inputType="textPassword"
-        android:paddingHorizontal="14dp"
-        android:textColor="@color/stark_text_white"
-        android:textColorHint="@color/stark_text_dim"
-        android:textSize="13sp" />
+        android:layout_height="wrap_content"
+        android:paddingBottom="20dp"
+        android:orientation="vertical">
 
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/btnSaveApiKeySheet"
-        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-        android:layout_width="match_parent"
-        android:layout_height="46dp"
-        android:layout_marginTop="16dp"
-        app:cornerRadius="10dp"
-        app:strokeColor="@color/stark_cyan"
-        app:strokeWidth="1dp"
-        android:text="SAVE NEURAL KEY"
-        android:textColor="@color/stark_cyan"
-        android:textSize="12sp"
-        android:textStyle="bold" />
-
-</LinearLayout>
+        <View
+            android:layout_width="32dp"
+            android:layout_height="4dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="20dp"
+            android:background="@drawable/bg_sheet_handle" />
+        <TextView
+            style="@style/Friday.Text.Heading"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Gemini key"
+            android:layout_marginHorizontal="20dp" />
+        <TextView
+            style="@style/Friday.Text.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Friday uses it to answer, read the screen and talk on calls. Saved on this phone"
+            android:layout_marginHorizontal="20dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="16dp"
+            android:lineSpacingExtra="4sp" />
+        <EditText
+            android:id="@+id/etApiKeySheet"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:background="@drawable/bg_input_field"
+            android:fontFamily="@font/geist_regular"
+            android:hint="Paste the key"
+            android:paddingHorizontal="16dp"
+            android:textColor="@color/friday_text"
+            android:textColorHint="@color/friday_text_3"
+            android:textSize="15sp"
+            android:layout_marginHorizontal="20dp"
+            android:inputType="textPassword" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnSaveApiKeySheet"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="16dp"
+            android:layout_marginHorizontal="20dp"
+            android:fontFamily="@font/geist_medium"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:letterSpacing="0"
+            android:text="Save"
+            android:textAllCaps="false"
+            android:textColor="@color/friday_bg"
+            android:textSize="15sp"
+            app:backgroundTint="@color/friday_text"
+            app:cornerRadius="12dp"
+            app:elevation="0dp" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

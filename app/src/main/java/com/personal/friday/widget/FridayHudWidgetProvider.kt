@@ -8,9 +8,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.Color
 import android.os.BatteryManager
 import android.os.Build
+import android.os.Bundle
 import android.util.Log
 import android.widget.RemoteViews
 import androidx.work.Constraints
@@ -25,7 +25,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import java.util.Calendar
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 class FridayHudWidgetProvider : AppWidgetProvider() {
@@ -40,6 +40,16 @@ class FridayHudWidgetProvider : AppWidgetProvider() {
         if (System.currentTimeMillis() - cached.lastUpdatedMillis > 20 * 60 * 1000L) {
             triggerAsyncWeatherRefresh(context)
         }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        updateAllWidgets(context)
     }
 
     override fun onEnabled(context: Context) {
@@ -132,39 +142,32 @@ class FridayHudWidgetProvider : AppWidgetProvider() {
             if (widgetIds.isEmpty()) return
 
             val weather = FridayWeatherRepository.getCachedWeather(context)
-            val (batteryText, batteryPct) = getBatteryTelemetry(context)
-            val (ramText, ramPct) = getRamTelemetry(context)
-            val isCoreActive = FridayOverlayService.isRunning
-
-            val chartBitmap = FridayWaveChartDrawer.drawWaveChart(
-                hourlyList = weather.hourlyForecast,
-                width = 540,
-                height = 230
-            )
+            val running = FridayOverlayService.isRunning
+            val wakeWord = context.getSharedPreferences("friday_prefs", Context.MODE_PRIVATE)
+                .getBoolean("wakeword_enabled", true)
+            val state = when {
+                !running -> "Off"
+                wakeWord -> "Listening"
+                else -> "On"
+            }
+            val vitals = listOfNotNull(getBatteryText(context), getMemoryText(context)).joinToString("  ")
 
             for (widgetId in widgetIds) {
                 val views = RemoteViews(context.packageName, R.layout.widget_friday_hud)
 
-                // 1. LEFT SECTION (Image 1 Style): Weather Icon, Temp, Condition (Time/Date handled natively by TextClock)
-                views.setTextViewText(R.id.tv_widget_weather_icon, weather.iconEmoji)
-                views.setTextViewText(R.id.tv_widget_temp, "${weather.tempCelsius.toInt()}°")
-                views.setTextViewText(R.id.tv_widget_condition_city, "${weather.conditionText} • ${weather.cityName}")
+                views.setTextViewText(R.id.tv_widget_temp, "${Math.round(weather.tempCelsius)}°")
+                views.setTextViewText(R.id.tv_widget_condition_city, getConditionText(weather))
+                views.setImageViewBitmap(
+                    R.id.iv_widget_wave_chart,
+                    drawChart(context, weather, appWidgetManager.getAppWidgetOptions(widgetId))
+                )
 
-                if (isCoreActive) {
-                    views.setImageViewResource(R.id.dot_widget_core, R.drawable.bg_dot_active)
-                } else {
-                    views.setImageViewResource(R.id.dot_widget_core, R.drawable.bg_dot_inactive)
-                }
-
-                // 2. RIGHT CARD (Image 2 Style): Dynamic Live Smooth Wave Chart
-                views.setImageViewBitmap(R.id.iv_widget_wave_chart, chartBitmap)
-
-                // 3. BOTTOM TELEMETRY: Battery & RAM Progress Bars
-                views.setTextViewText(R.id.tv_widget_battery, batteryText)
-                views.setProgressBar(R.id.progress_widget_battery, 100, batteryPct, false)
-
-                views.setTextViewText(R.id.tv_widget_ram, ramText)
-                views.setProgressBar(R.id.progress_widget_ram, 100, ramPct, false)
+                views.setImageViewResource(
+                    R.id.iv_widget_state,
+                    if (running) R.drawable.angaar_idle else R.drawable.ic_friday_mark_off
+                )
+                views.setTextViewText(R.id.tv_widget_state, state)
+                views.setTextViewText(R.id.tv_widget_vitals, vitals)
 
                 // 4. CLICK PENDING INTENTS
                 // A: Refresh Weather (Tap on Refresh Icon or Right Chart Card)
@@ -209,35 +212,51 @@ class FridayHudWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        private fun getBatteryTelemetry(context: Context): Pair<String, Int> {
-            try {
-                val batteryFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-                val batteryStatus: Intent? = context.registerReceiver(null, batteryFilter)
-                if (batteryStatus != null) {
-                    val level = batteryStatus.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-                    val scale = batteryStatus.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
-                    val batteryPct = if (level >= 0 && scale > 0) (level * 100) / scale else 0
-                    return Pair("⚡ $batteryPct%", batteryPct)
-                }
-            } catch (_: Exception) {}
-            return Pair("⚡ 100%", 100)
+        /** Draws at the size the chart gets in the portrait layout, so it is not scaled. */
+        private fun drawChart(context: Context, weather: FridayWeatherData, options: Bundle?): android.graphics.Bitmap {
+            val density = context.resources.displayMetrics.density
+            val widgetWidth = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)?.takeIf { it > 0 } ?: 340
+            val widgetHeight = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)?.takeIf { it > 0 } ?: 160
+            // Minus paddings and the gap, then the 1.3 of 2.3 share; minus the rows above and below the chart.
+            val chartWidth = ((widgetWidth - 44) * 1.3f / 2.3f).coerceIn(90f, 400f)
+            val chartHeight = (widgetHeight - 96f).coerceIn(50f, 240f)
+            return FridayWaveChartDrawer.drawWaveChart(
+                hourlyList = weather.hourlyForecast,
+                width = (chartWidth * density).toInt(),
+                height = (chartHeight * density).toInt(),
+                density = density
+            )
         }
 
-        private fun getRamTelemetry(context: Context): Pair<String, Int> {
-            try {
-                val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-                val memInfo = ActivityManager.MemoryInfo()
-                if (am != null) {
-                    am.getMemoryInfo(memInfo)
-                    val totalGb = memInfo.totalMem / (1024.0 * 1024.0 * 1024.0)
-                    val availGb = memInfo.availMem / (1024.0 * 1024.0 * 1024.0)
-                    val usedGb = totalGb - availGb
-                    val usedPct = if (totalGb > 0) ((usedGb / totalGb) * 100).toInt() else 50
-                    val text = String.format("💾 %.1f/%.1f GB", usedGb, totalGb)
-                    return Pair(text, usedPct)
-                }
-            } catch (_: Exception) {}
-            return Pair("💾 RAM: Ready", 50)
+        /** Rain matters more than the city name, so it takes its place when likely. */
+        private fun getConditionText(weather: FridayWeatherData): String {
+            val condition = weather.conditionText.lowercase().replaceFirstChar { it.uppercase() }
+            val rainChance = weather.hourlyForecast.maxOfOrNull { it.secondaryValue }?.toInt() ?: 0
+            val city = weather.cityName.takeIf { it.isNotBlank() && it != "Locating..." && it != "My Location" }
+            return when {
+                rainChance >= 40 -> "$condition, $rainChance% rain"
+                city != null -> "$condition, $city"
+                else -> condition
+            }
+        }
+
+        private fun getBatteryText(context: Context): String? {
+            return try {
+                val status = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                val level = status?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                val scale = status?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+                if (level >= 0 && scale > 0) "Battery ${level * 100 / scale}%" else null
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        private fun getMemoryText(context: Context): String? {
+            val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return null
+            val info = ActivityManager.MemoryInfo()
+            manager.getMemoryInfo(info)
+            val usedGb = (info.totalMem - info.availMem) / (1024.0 * 1024.0 * 1024.0)
+            return String.format(Locale.US, "RAM %.1f GB", usedGb)
         }
     }
 }
