@@ -5,374 +5,305 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import android.provider.Settings
+import android.telecom.TelecomManager
 import android.util.Log
 import com.personal.friday.FridayAccessibilityService
 import com.personal.friday.FridayOverlayService
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.concurrent.TimeUnit
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDate
 
+/**
+ * Counts the time spent in chosen apps and sends Sir home once a limit is used up.
+ * Runs from the accessibility service, so it works even while Friday is off. Main thread only.
+ */
 object FridayDetoxManager {
 
     private const val TAG = "FridayDetox"
     private const val PREFS_NAME = "friday_prefs"
+    private const val KEY_DETOX_ENABLED = "detox_enabled"
+    private const val KEY_RULES = "detox_rules"
 
-    const val TARGET_PACKAGE = "com.instagram.android"
-    const val MAX_USAGE_MILLIS = 10 * 60 * 1000L // 10 minutes maximum usage
-    const val WARNING_USAGE_MILLIS = 9 * 60 * 1000L // 9 minutes warning whisper
-    const val COOLDOWN_MILLIS = 5 * 60 * 60 * 1000L // 5 hours lockdown cooldown
+    // Written by the version that only knew Instagram
+    private const val OLD_LOCKOUT_TIME = "detox_last_lockout_time"
+    private const val OLD_ACCUMULATED = "detox_accumulated_time"
+    private const val OLD_ACTIVE_DATE = "detox_last_active_date"
 
-    const val KEY_DETOX_ENABLED = "detox_enabled"
-    private const val KEY_LAST_LOCKOUT_TIME = "detox_last_lockout_time"
-    private const val KEY_LAST_LOCKOUT_DATE = "detox_last_lockout_date"
-    private const val KEY_ACCUMULATED_TIME = "detox_accumulated_time"
-    private const val KEY_LAST_ACTIVE_DATE = "detox_last_active_date"
+    const val INSTAGRAM = "com.instagram.android"
+    const val DEFAULT_LIMIT_MINUTES = 10
+    const val DEFAULT_LOCK_HOURS = 5
+    val LIMIT_RANGE = 1..600
 
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private var isTracking = false
-    private var sessionStartTime = 0L
-    private var hasFired9MinWarning = false
-    private var lastEnforcedKickoutSpeechTime = 0L
+    private const val WARNING_MS = 60_000L
+    private const val SPEECH_PAUSE_MS = 4500L
 
-    private val trackingRunnable = object : Runnable {
+    private val handler = Handler(Looper.getMainLooper())
+    private var rules: List<DetoxRule>? = null
+    private var trackedPkg: String? = null
+    private var sessionStart = 0L
+    private var warnedPkg: String? = null
+    private var lastKickoutSpeech = 0L
+
+    private val heartbeat = object : Runnable {
         override fun run() {
-            if (!isTracking) return
-
-            val context = FridayOverlayService.instance ?: FridayAccessibilityService.instance
-            if (context == null) {
-                mainHandler.postDelayed(this, 1000L)
-                return
-            }
-
-            // Verify if user genuinely switched to a real non-Instagram app or Home screen
-            val currentPkg = FridayAccessibilityService.currentForegroundPackage ?: ""
-            if (currentPkg.isNotBlank() && !isTargetApp(currentPkg) && !isIgnoredTransientPackage(currentPkg)) {
-                Log.i(TAG, "Heartbeat detected user left Instagram for $currentPkg. Pausing tracking.")
-                pauseTracking(context)
-                return
-            }
-
-            val now = System.currentTimeMillis()
-            val sessionElapsed = (now - sessionStartTime).coerceAtLeast(0L)
-            val totalAccumulated = getAccumulatedTime(context) + sessionElapsed
-
-            // 1. Check 9th minute warning whisper
-            if (totalAccumulated >= WARNING_USAGE_MILLIS && totalAccumulated < MAX_USAGE_MILLIS && !hasFired9MinWarning) {
-                hasFired9MinWarning = true
-                Log.i(TAG, "⚠️ Detox 9-minute warning reached for Instagram ($totalAccumulated ms)")
-                FridayOverlayService.instance?.showWhisper("1 minute left on Instagram, Sir")
-            }
-
-            // 2. Check 10-minute limit
-            if (totalAccumulated >= MAX_USAGE_MILLIS) {
-                Log.i(TAG, "🚨 Detox 10-minute limit exceeded ($totalAccumulated ms)! Triggering lockout!")
-                triggerDetoxLockout(context)
-                return
-            }
-
-            // Continue heartbeat every 1 second
-            mainHandler.postDelayed(this, 1000L)
+            val context = anyContext() ?: return
+            tick(context)
+            if (trackedPkg != null) handler.postDelayed(this, 1000L)
         }
     }
+    private val checkFront = Runnable { anyContext()?.let { onFront(it, frontPackage()) } }
 
-    fun isTargetApp(pkg: String): Boolean {
-        val lower = pkg.lowercase(Locale.ROOT).trim()
-        return lower == TARGET_PACKAGE || lower.contains("com.instagram.android")
-    }
+    // --- Rules ---
 
-    fun isIgnoredTransientPackage(pkg: String): Boolean {
-        val lower = pkg.lowercase(Locale.ROOT).trim()
-        return lower.isBlank() ||
-                lower == "com.android.systemui" ||
-                lower == "android" ||
-                lower.contains("inputmethod") ||
-                lower.contains("keyboard") ||
-                lower.contains("ime") ||
-                lower.startsWith("com.personal.friday") ||
-                lower.contains("permissioncontroller")
-    }
-
-    fun isLauncherPackage(pkg: String): Boolean {
-        val lower = pkg.lowercase(Locale.ROOT).trim()
-        return lower.contains("launcher") ||
-                lower.contains("home") ||
-                lower.contains("quickstep")
-    }
-
-    fun isDetoxEnabled(context: Context): Boolean {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_DETOX_ENABLED, true)
-    }
+    fun isDetoxEnabled(context: Context) = prefs(context).getBoolean(KEY_DETOX_ENABLED, true)
 
     fun setDetoxEnabled(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_DETOX_ENABLED, enabled)
-            .apply()
-        if (!enabled) {
-            pauseTracking(context)
-        }
+        if (!enabled) stopTracking(context)
+        prefs(context).edit().putBoolean(KEY_DETOX_ENABLED, enabled).apply()
+        if (enabled) recheck()
     }
 
-    fun onForegroundPackageChanged(service: Context, newPkg: String) {
-        val lower = newPkg.lowercase(Locale.ROOT).trim()
+    fun rules(context: Context): List<DetoxRule> =
+        rules ?: (readRules(context) ?: listOf(oldInstagramRule(context))).also { rules = it }
 
-        // 1. Completely ignore transient system overlays, keyboards, and Friday overlays
-        if (isIgnoredTransientPackage(lower)) {
-            Log.d(TAG, "Ignoring transient package: $lower (keeping current Detox state)")
-            return
-        }
-
-        val isInstagram = isTargetApp(lower)
-        val isEnabled = isDetoxEnabled(service)
-
-        if (!isEnabled) {
-            if (isTracking) {
-                pauseTracking(service)
-            }
-            return
-        }
-
-        if (isInstagram) {
-            // 1. Check if 5-hour cooldown is currently active
-            val remainingCooldown = getRemainingCooldownMillis(service)
-            if (remainingCooldown > 0L) {
-                enforceCooldownKickout(service, remainingCooldown)
-                return
-            }
-
-            // 2. Cooldown is inactive. Check if today is a fresh calendar day
-            checkAndResetDailyAccumulated(service)
-
-            // 3. Start or resume active 10-minute tracking
-            startTracking(service)
-        } else {
-            // User genuinely switched to Home screen (launcher) or another real app
-            if (isTracking) {
-                Log.i(TAG, "User switched away from Instagram to $lower. Pausing Detox tracking.")
-                pauseTracking(service)
-            }
-        }
+    fun setRule(context: Context, pkg: String, limitMinutes: Int, lockHours: Int? = null) {
+        stopTracking(context)
+        val old = rules(context).find { it.pkg == pkg }
+        val hours = lockHours ?: old?.lockHours ?: DEFAULT_LOCK_HOURS
+        val rule = (old ?: DetoxRule(pkg, limitMinutes, hours)).copy(limitMinutes = limitMinutes, lockHours = hours)
+        saveRules(context, rules(context).filter { it.pkg != pkg } + rule)
+        recheck()
     }
 
-    fun onScreenOff(context: Context) {
-        if (isTracking) {
-            Log.d(TAG, "Screen turned OFF. Pausing Detox tracking.")
-            pauseTracking(context)
-        }
+    fun removeRule(context: Context, pkg: String) {
+        stopTracking(context)
+        saveRules(context, rules(context).filter { it.pkg != pkg })
+        recheck()
     }
 
-    @Synchronized
-    private fun startTracking(context: Context) {
-        if (isTracking) return
-        isTracking = true
-        sessionStartTime = System.currentTimeMillis()
-        val currentAcc = getAccumulatedTime(context)
-        Log.i(TAG, "⏱️ Detox tracking started for Instagram. Current accumulated: ${currentAcc / 1000}s")
-
-        mainHandler.removeCallbacks(trackingRunnable)
-        mainHandler.postDelayed(trackingRunnable, 1000L)
-    }
-
-    @Synchronized
-    private fun pauseTracking(context: Context) {
-        if (!isTracking) return
-        isTracking = false
-        mainHandler.removeCallbacks(trackingRunnable)
-
-        val sessionElapsed = (System.currentTimeMillis() - sessionStartTime).coerceAtLeast(0L)
-        if (sessionElapsed > 0L) {
-            val currentAcc = getAccumulatedTime(context)
-            val newAcc = currentAcc + sessionElapsed
-            saveAccumulatedTime(context, newAcc)
-            Log.i(TAG, "⏸️ Detox tracking paused. Session: ${sessionElapsed / 1000}s, Total accumulated: ${newAcc / 1000}s")
-        }
-        sessionStartTime = 0L
-    }
-
-    private fun triggerDetoxLockout(context: Context) {
-        isTracking = false
-        mainHandler.removeCallbacks(trackingRunnable)
-
-        // Kick user out of Instagram immediately to Home screen (Accessibility Action + Intent fallback)
-        val kickedByAccessibility = FridayAccessibilityService.instance?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) ?: false
-        if (!kickedByAccessibility) {
-            goHomeFallback(context)
-        }
-        Log.i(TAG, "🚨 Detox Lockout: Kicked user out of Instagram! Accessibility success: $kickedByAccessibility")
-
-        val now = System.currentTimeMillis()
-        val today = getTodayDateString()
-
-        // Record lockout timestamp and date; reset session counter
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().apply {
-            putLong(KEY_LAST_LOCKOUT_TIME, now)
-            putString(KEY_LAST_LOCKOUT_DATE, today)
-            putLong(KEY_ACCUMULATED_TIME, 0L)
-            apply()
-        }
-
-        hasFired9MinWarning = false
-        lastEnforcedKickoutSpeechTime = now
-
-        val speech = "Sir, aapne Instagram bohot chala liya hai. 10 minute ka quota poora ho gaya hai. Focus wapas layein, Instagram band kar diya hai."
-        val whisper = "Instagram locked for 5 hours"
-
-        FridayOverlayService.instance?.let { overlay ->
-            overlay.ttsManager.speak(speech)
-            overlay.showWhisper(whisper)
-        }
-    }
-
-    private fun enforceCooldownKickout(context: Context, remainingCooldown: Long) {
-        // Kick user out immediately before Instagram renders
-        val service = FridayAccessibilityService.instance
-        val kicked = service?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) ?: false
-        if (!kicked) {
-            goHomeFallback(context)
-        }
-        Log.i(TAG, "🛡️ Detox Enforced: Kicked user out of Instagram! Remaining cooldown: ${remainingCooldown}ms")
-
-        // Debounce audio speech to avoid stuttering on rapid taps
-        val now = System.currentTimeMillis()
-        if (now - lastEnforcedKickoutSpeechTime < 4500L) {
-            return
-        }
-        lastEnforcedKickoutSpeechTime = now
-
-        val hours = TimeUnit.MILLISECONDS.toHours(remainingCooldown)
-        val minutes = TimeUnit.MILLISECONDS.toMinutes(remainingCooldown) % 60
-
-        val timeText = when {
-            hours > 0L && minutes > 0L -> "$hours ghante $minutes minute"
-            hours > 0L -> "$hours ghante"
-            minutes > 0L -> "$minutes minute"
-            else -> "kuch seconds"
-        }
-
-        val speech = "Sir, abhi work time hai. 5 ghante ka Detox cooldown chal raha hai. Abhi $timeText baki hain, focus mat bhatkaiye!"
-        val whisper = "Instagram locked for ${if (hours > 0) "${hours}h " else ""}${minutes}m"
-
-        FridayOverlayService.instance?.let { overlay ->
-            overlay.ttsManager.speak(speech)
-            overlay.showWhisper(whisper)
-        }
-    }
-
-    private fun goHomeFallback(context: Context) {
-        try {
-            val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-                addCategory(Intent.CATEGORY_HOME)
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
-            }
-            context.startActivity(homeIntent)
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed launching home intent fallback", e)
-        }
-    }
-
-    fun getRemainingCooldownMillis(context: Context): Long {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (!prefs.getBoolean(KEY_DETOX_ENABLED, true)) return 0L
-
-        val lastLockoutTime = prefs.getLong(KEY_LAST_LOCKOUT_TIME, 0L)
-        if (lastLockoutTime == 0L) return 0L
-
-        val elapsed = System.currentTimeMillis() - lastLockoutTime
-        if (elapsed >= COOLDOWN_MILLIS) {
-            return 0L
-        }
-
-        return (COOLDOWN_MILLIS - elapsed).coerceAtLeast(0L)
-    }
-
-    private fun checkAndResetDailyAccumulated(context: Context) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val lastActiveDate = prefs.getString(KEY_LAST_ACTIVE_DATE, "")
-        val today = getTodayDateString()
-
-        if (lastActiveDate != today) {
-            Log.d(TAG, "New day detected ($today vs $lastActiveDate). Resetting daily accumulated Detox time.")
-            prefs.edit().apply {
-                putString(KEY_LAST_ACTIVE_DATE, today)
-                putLong(KEY_ACCUMULATED_TIME, 0L)
-                apply()
-            }
-            hasFired9MinWarning = false
-        }
-    }
-
-    private fun getAccumulatedTime(context: Context): Long {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getLong(KEY_ACCUMULATED_TIME, 0L)
-    }
-
-    private fun saveAccumulatedTime(context: Context, timeMs: Long) {
-        val today = getTodayDateString()
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().apply {
-            putLong(KEY_ACCUMULATED_TIME, timeMs)
-            putString(KEY_LAST_ACTIVE_DATE, today)
-            apply()
-        }
-    }
-
+    /** Opens every locked app again and starts its allowance over. */
     fun resetDetoxState(context: Context) {
-        isTracking = false
-        mainHandler.removeCallbacks(trackingRunnable)
-        hasFired9MinWarning = false
-        sessionStartTime = 0L
-
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().apply {
-            putLong(KEY_LAST_LOCKOUT_TIME, 0L)
-            putString(KEY_LAST_LOCKOUT_DATE, "")
-            putLong(KEY_ACCUMULATED_TIME, 0L)
-            apply()
-        }
-        Log.i(TAG, "🔄 Detox state fully reset by Sir.")
+        stopTracking(context)
+        saveRules(context, rules(context).map { it.reset() })
+        recheck()
     }
 
-    /** Instagram time left before the next lockout. */
-    fun getRemainingUsageMillis(context: Context): Long {
-        val lastActiveDate = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_LAST_ACTIVE_DATE, "")
-        val saved = if (lastActiveDate == getTodayDateString()) getAccumulatedTime(context) else 0L
-        val session = if (isTracking && sessionStartTime > 0L) {
-            (System.currentTimeMillis() - sessionStartTime).coerceAtLeast(0L)
+    /** Locking these could leave the phone unusable. */
+    fun isProtected(context: Context, pkg: String): Boolean {
+        val pm = context.packageManager
+        val home = pm.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
+        val settings = pm.resolveActivity(Intent(Settings.ACTION_SETTINGS), 0)?.activityInfo?.packageName
+        val dialer = (context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager)?.defaultDialerPackage
+        return pkg == context.packageName || pkg == home || pkg == settings || pkg == dialer || isPassingWindow(pkg)
+    }
+
+    fun appName(context: Context, pkg: String): String = try {
+        val pm = context.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+    } catch (_: Exception) {
+        if (pkg == INSTAGRAM) "Instagram" else pkg
+    }
+
+    // --- Status ---
+
+    fun lockLeft(rule: DetoxRule) = rule.lockLeft(System.currentTimeMillis())
+
+    fun timeLeft(rule: DetoxRule) = rule.timeLeft(today(), if (rule.pkg == trackedPkg) sessionMs() else 0L)
+
+    /** One line for the home screen: a locked app first, otherwise the app closest to its limit. */
+    fun shortStatus(context: Context): String {
+        val all = rules(context)
+        val locked = all.filter { lockLeft(it) > 0 }
+        val next = (locked.ifEmpty { all }).minByOrNull { if (locked.isEmpty()) timeLeft(it) else -lockLeft(it) } ?: return "No apps added"
+        val name = appName(context, next.pkg)
+        return when {
+            locked.size > 1 -> "${locked.size} apps locked"
+            locked.size == 1 -> "$name locked for ${shortTime(lockLeft(next))}"
+            else -> "$name, ${shortTime(timeLeft(next))} left"
+        }
+    }
+
+    /** What Friday says, and what her bubble shows. */
+    fun statusSpeech(context: Context): Pair<String, String> {
+        if (!isDetoxEnabled(context)) return "Sir, detox abhi band hai." to "Detox is off"
+        val all = rules(context)
+        if (all.isEmpty()) return "Sir, detox me abhi koi app nahi hai." to "No apps in detox"
+        val spoken = all.joinToString(". ") { rule ->
+            val name = appName(context, rule.pkg)
+            val lock = lockLeft(rule)
+            if (lock > 0) "$name ${spokenTime(lock)} ke liye lock hai" else "$name pe ${spokenTime(timeLeft(rule))} bache hain"
+        }
+        val shown = all.joinToString("\n") { rule ->
+            val lock = lockLeft(rule)
+            appName(context, rule.pkg) + if (lock > 0) " locked for ${shortTime(lock)}" else ", ${shortTime(timeLeft(rule))} left"
+        }
+        return "Sir, $spoken." to shown
+    }
+
+    // --- Tracking ---
+
+    /**
+     * Window events also come from toasts and popups of apps in the background. So the app that is
+     * really in front is looked up shortly after, and once more for slow app launches.
+     */
+    fun onForegroundPackageChanged() {
+        handler.removeCallbacks(checkFront)
+        handler.postDelayed(checkFront, 200L)
+        handler.postDelayed(checkFront, 900L)
+    }
+
+    fun onScreenOff(context: Context) = stopTracking(context)
+
+    /** For moments without a window event, such as unlocking straight into an app. */
+    fun recheck() = onForegroundPackageChanged()
+
+    private fun onFront(context: Context, pkg: String?) {
+        if (pkg == null || isPassingWindow(pkg)) return
+        if (pkg == trackedPkg) return
+        stopTracking(context)
+        if (!isDetoxEnabled(context)) return
+        val rule = rules(context).find { it.pkg == pkg } ?: return
+        val lock = lockLeft(rule)
+        if (lock > 0) {
+            sendHome(context)
+            announceLock(context, rule, lock)
         } else {
-            0L
+            trackedPkg = pkg
+            sessionStart = SystemClock.elapsedRealtime()
+            handler.removeCallbacks(heartbeat)
+            handler.postDelayed(heartbeat, 1000L)
         }
-        return (MAX_USAGE_MILLIS - saved - session).coerceAtLeast(0L)
     }
 
-    fun getDetoxStatusSpeech(context: Context): Pair<String, String> {
-        val cooldown = getRemainingCooldownMillis(context)
-        if (cooldown > 0L) {
-            val hours = TimeUnit.MILLISECONDS.toHours(cooldown)
-            val minutes = TimeUnit.MILLISECONDS.toMinutes(cooldown) % 60
-            val timeText = when {
-                hours > 0L && minutes > 0L -> "$hours ghante $minutes minute"
-                hours > 0L -> "$hours ghante"
-                minutes > 0L -> "$minutes minute"
-                else -> "kuch seconds"
+    private fun tick(context: Context) {
+        val pkg = trackedPkg ?: return
+        val isScreenOn = (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive != false
+        if (!isScreenOn) return stopTracking(context)
+        val front = frontPackage()
+        if (front != null && front != pkg && !isPassingWindow(front)) return onFront(context, front)
+
+        val rule = rules(context).find { it.pkg == pkg } ?: return stopTracking(context)
+        val left = timeLeft(rule)
+        if (left <= 0L) {
+            trackedPkg = null
+            warnedPkg = null
+            replaceRule(context, rule.lock(System.currentTimeMillis(), today()))
+            sendHome(context)
+            lastKickoutSpeech = SystemClock.elapsedRealtime()
+            val name = appName(context, pkg)
+            announce(
+                "Sir, $name ka ${rule.limitMinutes} minute ka quota poora ho gaya. ${rule.lockHours} ghante ke liye band kar diya hai, focus wapas layein.",
+                "$name locked for ${rule.lockHours} hours"
+            )
+        } else if (left <= WARNING_MS && rule.limitMinutes > 1 && warnedPkg != pkg) {
+            warnedPkg = pkg
+            FridayOverlayService.instance?.showWhisper("1 minute left on ${appName(context, pkg)}, Sir")
+        }
+    }
+
+    private fun stopTracking(context: Context) {
+        val pkg = trackedPkg ?: return
+        val used = sessionMs()
+        trackedPkg = null
+        handler.removeCallbacks(heartbeat)
+        rules(context).find { it.pkg == pkg }?.let { replaceRule(context, it.addUse(used, today())) }
+        if (warnedPkg != pkg) warnedPkg = null
+    }
+
+    private fun sessionMs() = (SystemClock.elapsedRealtime() - sessionStart).coerceAtLeast(0L)
+
+    private fun frontPackage(): String? =
+        FridayAccessibilityService.instance?.frontPackage() ?: FridayAccessibilityService.currentForegroundPackage
+
+    /** Keyboards, the notification shade and Friday's own bubble sit on top of an app without replacing it. */
+    private fun isPassingWindow(pkg: String) =
+        pkg == "android" || pkg == "com.android.systemui" || pkg.startsWith("com.personal.friday") ||
+            pkg.contains("inputmethod") || pkg.contains("keyboard") || pkg.contains("permissioncontroller")
+
+    private fun sendHome(context: Context) {
+        val done = FridayAccessibilityService.instance?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) ?: false
+        if (done) return
+        try {
+            context.startActivity(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not go to the home screen", e)
+        }
+    }
+
+    private fun announceLock(context: Context, rule: DetoxRule, left: Long) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastKickoutSpeech < SPEECH_PAUSE_MS) return
+        lastKickoutSpeech = now
+        val name = appName(context, rule.pkg)
+        announce("Sir, $name abhi lock hai. ${spokenTime(left)} baaki hain, focus mat bhatkaiye!", "$name locked for ${shortTime(left)}")
+    }
+
+    private fun announce(speech: String, whisper: String) {
+        val overlay = FridayOverlayService.instance ?: return
+        overlay.ttsManager.speak(speech)
+        overlay.showWhisper(whisper)
+    }
+
+    // --- Storage ---
+
+    private fun replaceRule(context: Context, rule: DetoxRule) =
+        saveRules(context, rules(context).map { if (it.pkg == rule.pkg) rule else it })
+
+    private fun saveRules(context: Context, newRules: List<DetoxRule>) {
+        rules = newRules
+        val json = JSONArray(newRules.map {
+            JSONObject().put("pkg", it.pkg).put("limit", it.limitMinutes).put("lock", it.lockHours)
+                .put("used", it.usedMs).put("day", it.usedOn).put("lockedAt", it.lockedAt)
+        })
+        prefs(context).edit().putString(KEY_RULES, json.toString()).apply()
+    }
+
+    private fun readRules(context: Context): List<DetoxRule>? {
+        val stored = prefs(context).getString(KEY_RULES, null) ?: return null
+        return try {
+            val array = JSONArray(stored)
+            (0 until array.length()).map { array.getJSONObject(it) }.map {
+                DetoxRule(it.getString("pkg"), it.getInt("limit"), it.getInt("lock"), it.getLong("used"), it.getString("day"), it.getLong("lockedAt"))
             }
-            val tts = "Sir, Instagram par Detox cooldown active hai. Agle $timeText tak access locked hai."
-            val whisper = "Instagram locked for ${hours}h ${minutes}m"
-            return Pair(tts, whisper)
-        } else {
-            val acc = getAccumulatedTime(context)
-            val sessionElapsed = if (isTracking && sessionStartTime > 0L) (System.currentTimeMillis() - sessionStartTime).coerceAtLeast(0L) else 0L
-            val total = acc + sessionElapsed
-            val remainingUsage = (MAX_USAGE_MILLIS - total).coerceAtLeast(0L)
-            val minutesLeft = TimeUnit.MILLISECONDS.toMinutes(remainingUsage)
-            val secondsLeft = TimeUnit.MILLISECONDS.toSeconds(remainingUsage) % 60
-
-            val tts = "Sir, Detox protocol active hai. Instagram par abhi $minutesLeft minute $secondsLeft seconds ka session bacha hai."
-            val whisper = "${minutesLeft}m ${secondsLeft}s left on Instagram"
-            return Pair(tts, whisper)
+        } catch (e: Exception) {
+            Log.w(TAG, "Saved detox rules cannot be read", e)
+            null
         }
     }
 
-    private fun getTodayDateString(): String {
-        return SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+    private fun oldInstagramRule(context: Context): DetoxRule = prefs(context).let { old ->
+        DetoxRule(
+            pkg = INSTAGRAM,
+            limitMinutes = DEFAULT_LIMIT_MINUTES,
+            lockHours = DEFAULT_LOCK_HOURS,
+            usedMs = old.getLong(OLD_ACCUMULATED, 0L),
+            usedOn = old.getString(OLD_ACTIVE_DATE, "").orEmpty(),
+            lockedAt = old.getLong(OLD_LOCKOUT_TIME, 0L)
+        )
+    }
+
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    private fun anyContext(): Context? = FridayAccessibilityService.instance ?: FridayOverlayService.instance
+
+    private fun today() = LocalDate.now().toString()
+
+    private fun shortTime(ms: Long): String {
+        val minutes = (ms + 59_999L) / 60_000L
+        return if (minutes >= 60) "${minutes / 60}h ${minutes % 60}m" else "$minutes min"
+    }
+
+    private fun spokenTime(ms: Long): String {
+        val minutes = (ms + 59_999L) / 60_000L
+        val hours = minutes / 60
+        return listOfNotNull(
+            "$hours ghante".takeIf { hours > 0 },
+            "${minutes % 60} minute".takeIf { minutes % 60 > 0 || hours == 0L }
+        ).joinToString(" ")
     }
 }

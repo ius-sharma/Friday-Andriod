@@ -157,7 +157,7 @@ class MainActivity : AppCompatActivity() {
         rowVoice = SystemRow(findViewById(R.id.rowVoice), "Voice", R.drawable.ic_sys_voice)
         rowEdith = SystemRow(findViewById(R.id.rowEdith), "Edith", R.drawable.ic_sys_edith)
         rowReels = SystemRow(findViewById(R.id.rowReels), "Reel guard", R.drawable.ic_sys_reels)
-        rowDetox = SystemRow(findViewById(R.id.rowDetox), "Instagram detox", R.drawable.ic_sys_detox)
+        rowDetox = SystemRow(findViewById(R.id.rowDetox), "Detox", R.drawable.ic_sys_detox)
 
         tvBatteryPercent = findViewById(R.id.tvBatteryPercent)
         tvThermalStatus = findViewById(R.id.tvThermalStatus)
@@ -428,7 +428,7 @@ class MainActivity : AppCompatActivity() {
             state = when {
                 !hasAccessibility -> "Needs accessibility access"
                 !detox -> "Off"
-                else -> detoxState()
+                else -> FridayDetoxManager.shortStatus(this)
             }
         )
 
@@ -446,16 +446,6 @@ class MainActivity : AppCompatActivity() {
         btnToggleService.backgroundTintList =
             ColorStateList.valueOf(getColor(if (quiet) R.color.friday_raised else R.color.friday_text))
         btnToggleService.setTextColor(getColor(if (quiet) R.color.friday_text else R.color.friday_bg))
-    }
-
-    private fun detoxState(): String {
-        val locked = FridayDetoxManager.getRemainingCooldownMillis(this)
-        if (locked > 0L) {
-            val minutes = (locked + 59_999L) / 60_000L
-            return if (minutes >= 60) "Locked for ${minutes / 60}h ${minutes % 60}m" else "Locked for $minutes min"
-        }
-        val minutesLeft = (FridayDetoxManager.getRemainingUsageMillis(this) + 59_999L) / 60_000L
-        return "$minutesLeft min left"
     }
 
     private fun updateStackRead() {

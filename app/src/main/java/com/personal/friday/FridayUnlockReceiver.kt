@@ -58,10 +58,7 @@ class FridayUnlockReceiver : BroadcastReceiver() {
 
                     if (shouldTriggerMorning) {
                         prefs.edit().putString("last_morning_greet_date", today).apply()
-                        val greetingText = when (hour) {
-                            in 5..8 -> "Good morning, Sir! Early start today. All cybernetic systems are online and primed. Ready when you are."
-                            else -> "Good morning, Sir! All systems initialized and online. Hope you had a great sleep. Ready for today's mission."
-                        }
+                        val greetingText = com.personal.friday.briefing.DailyBriefing.prepareOffline(context).speech
 
                         // Independent speech playback so Sir is greeted without fail even if overlay died
                         val appContext = context.applicationContext

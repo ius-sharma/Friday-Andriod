@@ -11,12 +11,15 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.TextUtils
 import android.view.View
 import android.widget.EditText
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.android.material.bottomsheet.BottomSheetBehavior
@@ -24,16 +27,21 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.personal.friday.detox.FridayDetoxManager
 import com.personal.friday.meals.FridayMealScheduler
 import com.personal.friday.meals.MealDialogueGenerator
+import com.personal.friday.notes.FridayNotes
+import com.personal.friday.notifications.FridayNotificationListener
 import com.personal.friday.privacy.ApiKeyStore
 import java.util.Calendar
 import java.util.Locale
+import kotlin.concurrent.thread
 
 class SettingsActivity : AppCompatActivity() {
 
     private lateinit var tvPermissionSummary: TextView
 
     private lateinit var rowVoiceMorning: SettingRow
-    private lateinit var rowEdithDetox: SettingRow
+    private lateinit var rowEdith: SettingRow
+    private lateinit var rowDetox: SettingRow
+    private lateinit var rowMemory: SettingRow
     private lateinit var rowCalls: SettingRow
     private lateinit var rowMeals: SettingRow
     private lateinit var rowApiKey: SettingRow
@@ -47,7 +55,7 @@ class SettingsActivity : AppCompatActivity() {
         updatePermissionStatuses()
     }
 
-    private val micPermissionLauncher = registerForActivityResult(
+    private val singlePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) {
         updatePermissionStatuses()
@@ -80,7 +88,9 @@ class SettingsActivity : AppCompatActivity() {
         tvPermissionSummary = findViewById(R.id.tvPermissionSummary)
 
         rowVoiceMorning = SettingRow(R.id.rowVoiceMorning, "Voice and morning", R.drawable.ic_sys_voice) { showVoiceMorningSheet() }
-        rowEdithDetox = SettingRow(R.id.rowEdithDetox, "Edith and detox", R.drawable.ic_sys_edith) { showEdithDetoxSheet() }
+        rowEdith = SettingRow(R.id.rowEdithDetox, "Edith and reels", R.drawable.ic_sys_edith) { showEdithSheet() }
+        rowDetox = SettingRow(R.id.rowDetoxApps, "Detox", R.drawable.ic_sys_detox) { showDetoxSheet() }
+        rowMemory = SettingRow(R.id.rowMemory, "Memory", R.drawable.ic_set_memory) { showMemorySheet() }
         rowCalls = SettingRow(R.id.rowCalls, "Calls", R.drawable.ic_set_call) { showCallsSheet() }
         rowMeals = SettingRow(R.id.rowMeals, "Meals", R.drawable.ic_set_meals) { showMealsSheet() }
         rowApiKey = SettingRow(R.id.rowApiKey, "Gemini key", R.drawable.ic_set_key) { showApiKeySheet() }
@@ -93,7 +103,7 @@ class SettingsActivity : AppCompatActivity() {
         }
         bindPermission(R.id.permMic, "Microphone") {
             if (!isGranted(android.Manifest.permission.RECORD_AUDIO)) {
-                micPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                singlePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
             }
         }
         bindPermission(R.id.permAccessibility, "Accessibility") {
@@ -101,6 +111,15 @@ class SettingsActivity : AppCompatActivity() {
             toast("Find Friday under installed apps")
         }
         bindPermission(R.id.permPhone, "Phone and contacts") { requestTelephonyPermissions() }
+        bindPermission(R.id.permNotifications, "Read notifications") {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            toast("Turn on Friday here")
+        }
+        bindPermission(R.id.permCalendar, "Calendar") {
+            if (!isGranted(android.Manifest.permission.READ_CALENDAR)) {
+                singlePermissionLauncher.launch(android.Manifest.permission.READ_CALENDAR)
+            }
+        }
         bindPermission(R.id.permUsage, "Usage access") { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
         bindPermission(R.id.permBattery, "Run in background") { openBatterySettings() }
     }
@@ -144,11 +163,21 @@ class SettingsActivity : AppCompatActivity() {
 
         val guards = listOfNotNull(
             "Edith".takeIf { isOn("overwatch_enabled") },
-            "reel guard".takeIf { isOn("doomscroll_enabled") },
-            "detox".takeIf { FridayDetoxManager.isDetoxEnabled(this) }
+            "reel guard".takeIf { isOn("doomscroll_enabled") }
         )
-        rowEdithDetox.state =
+        rowEdith.state =
             if (guards.isEmpty()) "Off" else "${guards.joinToString(", ").replaceFirstChar { it.uppercase() }} on"
+
+        val detoxApps = FridayDetoxManager.rules(this)
+        rowDetox.state = when {
+            !FridayDetoxManager.isDetoxEnabled(this) -> "Off"
+            detoxApps.isEmpty() -> "No apps added"
+            else -> detoxApps.joinToString(", ") { "${FridayDetoxManager.appName(this, it.pkg)} ${it.limitMinutes} min" }
+        }
+
+        val facts = FridayNotes.facts(this).size
+        val tasks = FridayNotes.tasks(this).size
+        rowMemory.state = if (facts + tasks == 0) "Say “yaad rakhna ki…”" else "$facts remembered, $tasks to do"
 
         rowCalls.state = if (hasPhoneAccess()) "Friday can dial, answer and take messages" else "Needs phone access"
 
@@ -216,7 +245,7 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun showEdithDetoxSheet() {
+    private fun showEdithSheet() {
         val (_, sheet) = openSheet(R.layout.sheet_app_sentry)
         bindSwitch(sheet, R.id.rowEdithSheet, "Edith", R.drawable.ic_sys_edith, "Watches the screen and comments",
             { isOn("overwatch_enabled") }) { on ->
@@ -228,10 +257,104 @@ class SettingsActivity : AppCompatActivity() {
             savePref("doomscroll_enabled", on)
             notifyService(FridayOverlayService.ACTION_UPDATE_DOOMSCROLL, FridayOverlayService.EXTRA_DOOMSCROLL_ENABLED, on)
         }
-        bindSwitch(sheet, R.id.rowDetoxSheet, "Instagram detox", R.drawable.ic_sys_detox, "10 min, then locked for 5 hours",
+    }
+
+    private fun showDetoxSheet() {
+        val (_, sheet) = openSheet(R.layout.sheet_detox)
+        bindSwitch(sheet, R.id.rowDetoxSheet, "Detox", R.drawable.ic_sys_detox, "Locks an app once its time is up",
             { FridayDetoxManager.isDetoxEnabled(this) }) { on ->
             FridayDetoxManager.setDetoxEnabled(this, on)
         }
+        val list = sheet.findViewById<LinearLayout>(R.id.listDetoxApps)
+        fun refresh() {
+            list.removeAllViews()
+            FridayDetoxManager.rules(this).forEach { rule ->
+                addListRow(list, FridayDetoxManager.appName(this, rule.pkg), "${rule.limitMinutes} min, then ${rule.lockHours}h lock") {
+                    pickDetoxTimes(rule.pkg, isNew = false, ::refresh)
+                }
+            }
+        }
+        refresh()
+        sheet.findViewById<View>(R.id.btnAddDetoxApp).setOnClickListener { pickDetoxApp(::refresh) }
+    }
+
+    private fun pickDetoxApp(onDone: () -> Unit) {
+        val added = FridayDetoxManager.rules(this).map { it.pkg }.toSet()
+        thread {
+            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val apps = packageManager.queryIntentActivities(launcher, 0)
+                .map { it.activityInfo.packageName to it.loadLabel(packageManager).toString() }
+                .distinctBy { it.first }
+                .filter { (pkg, _) -> pkg !in added && !FridayDetoxManager.isProtected(this, pkg) }
+                .sortedWith(compareBy({ it.first !in OFTEN_LOCKED }, { it.second.lowercase() }))
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                AlertDialog.Builder(this)
+                    .setTitle("Add an app")
+                    .setItems(apps.map { it.second }.toTypedArray()) { _, i -> pickDetoxTimes(apps[i].first, isNew = true, onDone) }
+                    .show()
+            }
+        }
+    }
+
+    /** Asks for the daily time, then for how long the app stays locked. */
+    private fun pickDetoxTimes(pkg: String, isNew: Boolean, onDone: () -> Unit) {
+        val name = FridayDetoxManager.appName(this, pkg)
+        val limits = listOf(5, 10, 15, 20, 30, 45, 60, 90, 120)
+        val locks = listOf(1, 2, 3, 5, 8, 12)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("$name, time a day")
+            .setItems(limits.map { "$it min" }.toTypedArray()) { _, i ->
+                AlertDialog.Builder(this)
+                    .setTitle("Then lock it for")
+                    .setItems(locks.map { if (it == 1) "1 hour" else "$it hours" }.toTypedArray()) { _, j ->
+                        FridayDetoxManager.setRule(this, pkg, limits[i], locks[j])
+                        onDone()
+                    }
+                    .show()
+            }
+        if (!isNew) {
+            dialog.setNegativeButton("Remove") { _, _ ->
+                FridayDetoxManager.removeRule(this, pkg)
+                onDone()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showMemorySheet() {
+        val (_, sheet) = openSheet(R.layout.sheet_memory)
+        val list = sheet.findViewById<LinearLayout>(R.id.listNotes)
+        fun refresh() {
+            list.removeAllViews()
+            val notes = FridayNotes.tasks(this) + FridayNotes.facts(this)
+            sheet.findViewById<View>(R.id.tvNotesEmpty).visibility = if (notes.isEmpty()) View.VISIBLE else View.GONE
+            notes.forEach { note ->
+                addListRow(list, note.text, if (note.isTask) "To do" else "Remembered") {
+                    AlertDialog.Builder(this)
+                        .setMessage(note.text)
+                        .setPositiveButton(if (note.isTask) "Done" else "Forget") { _, _ ->
+                            if (!FridayNotes.remove(this, note.id)) toast("Could not change it, Sir")
+                            refresh()
+                        }
+                        .setNegativeButton("Keep", null)
+                        .show()
+                }
+            }
+        }
+        refresh()
+    }
+
+    private fun addListRow(list: LinearLayout, name: String, state: String, onClick: () -> Unit) {
+        val row = layoutInflater.inflate(R.layout.item_permission_row, list, false)
+        row.findViewById<TextView>(R.id.tvPermissionName).apply {
+            text = name
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        row.findViewById<TextView>(R.id.tvPermissionState).text = state
+        row.setOnClickListener { onClick() }
+        list.addView(row)
     }
 
     private fun showCallsSheet() {
@@ -363,6 +486,8 @@ class SettingsActivity : AppCompatActivity() {
             R.id.permMic to isGranted(android.Manifest.permission.RECORD_AUDIO),
             R.id.permAccessibility to FridayAccessibilityService.isRunning(),
             R.id.permPhone to hasPhoneAccess(),
+            R.id.permNotifications to FridayNotificationListener.isAllowed(this),
+            R.id.permCalendar to isGranted(android.Manifest.permission.READ_CALENDAR),
             R.id.permUsage to hasUsageStatsPermission(),
             R.id.permBattery to powerManager.isIgnoringBatteryOptimizations(packageName)
         )
@@ -448,6 +573,12 @@ class SettingsActivity : AppCompatActivity() {
             android.Manifest.permission.READ_CALL_LOG,
             android.Manifest.permission.READ_CONTACTS,
             android.Manifest.permission.ANSWER_PHONE_CALLS
+        )
+
+        /** Listed first when adding an app to detox. */
+        val OFTEN_LOCKED = setOf(
+            "com.google.android.youtube", "com.instagram.android", "com.facebook.katana", "com.snapchat.android",
+            "com.twitter.android", "com.reddit.frontpage", "com.netflix.mediaclient", "in.startv.hotstar"
         )
 
         val PROFILE_TEMPLATE = """

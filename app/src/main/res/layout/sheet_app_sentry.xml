@@ -23,7 +23,7 @@
             style="@style/Friday.Text.Heading"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Edith and detox"
+            android:text="Edith and reels"
             android:layout_marginHorizontal="20dp" />
         <TextView
             style="@style/Friday.Text.Caption"
@@ -49,14 +49,6 @@
             android:background="@color/friday_line" />
         <include
             android:id="@+id/rowReelsSheet"
-            layout="@layout/item_system_row" />
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginHorizontal="20dp"
-            android:background="@color/friday_line" />
-        <include
-            android:id="@+id/rowDetoxSheet"
             layout="@layout/item_system_row" />
         <View
             android:layout_width="match_parent"

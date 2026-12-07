@@ -50,6 +50,7 @@ class FridayAccessibilityService : AccessibilityService() {
             when (intent?.action) {
                 Intent.ACTION_USER_PRESENT -> {
                     Log.i(TAG, "Screen unlocked by Sir! Triggering health check and morning greeting...")
+                    com.personal.friday.detox.FridayDetoxManager.recheck()
                     checkOverlayHealth()
                     FridayOverlayService.instance?.checkAndTriggerMorningGreeting(isManualTest = false)
                 }
@@ -121,7 +122,7 @@ class FridayAccessibilityService : AccessibilityService() {
                     isCurrentlyInReelsMode = false
                 }
                 FridayOverlayService.instance?.onForegroundAppChanged(pkg)
-                com.personal.friday.detox.FridayDetoxManager.onForegroundPackageChanged(this, pkg)
+                com.personal.friday.detox.FridayDetoxManager.onForegroundPackageChanged()
             }
             AccessibilityEvent.TYPE_VIEW_FOCUSED -> {
                 updateForegroundPackage(pkg)
@@ -721,6 +722,13 @@ class FridayAccessibilityService : AccessibilityService() {
     /**
      * Extracts active screen content summary for Sentry AI inspection (works without MediaProjection)
      */
+    /** The app the user is in. Unlike the last event's package, this ignores toasts from other apps. */
+    fun frontPackage(): String? = try {
+        rootInActiveWindow?.packageName?.toString()
+    } catch (_: Exception) {
+        null
+    }
+
     /** The most private thing visible right now, across split screen and the notification shade. Null if unknown. */
     fun screenPrivacy(): ScreenPrivacy.Level? {
         return try {

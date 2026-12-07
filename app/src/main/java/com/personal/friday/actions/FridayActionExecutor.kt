@@ -10,6 +10,8 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Log
 import android.view.KeyEvent
+import com.personal.friday.detox.DetoxIntent
+import com.personal.friday.detox.FridayDetoxManager
 import com.personal.friday.widget.FridayHudWidgetProvider
 import com.personal.friday.widget.FridayWeatherRepository
 import java.net.URLEncoder
@@ -58,6 +60,9 @@ object FridayActionExecutor {
 
     fun tryExecuteAction(context: Context, rawQuery: String): ActionResult? {
         val q = cleanQuery(rawQuery)
+
+        // Notes first: "yaad rakhna ki kal barish me..." is a note, not a weather question
+        com.personal.friday.notes.NoteCommands.tryExecute(context, q)?.let { return it }
 
         // -1. Try Weather & Temperature Telemetry ("weather kya hai", "what's the weather", "mausam kaisa hai", "taapman kitna hai")
         val weatherResult = tryExecuteWeather(context, q)
@@ -145,42 +150,47 @@ object FridayActionExecutor {
     // --- DETOX PROTOCOL & FOCUS CONTROLS ---
 
     private fun tryExecuteDetox(context: Context, query: String): ActionResult? {
-        val lower = query.lowercase().trim()
-
-        // 1. Detox Bypass / Reset: "detox bypass", "emergency detox unlock", "reset detox", "detox unlock"
-        val isBypass = lower.contains("detox bypass") ||
-                lower.contains("reset detox") ||
-                lower.contains("detox reset") ||
-                lower.contains("detox unlock") ||
-                lower.contains("emergency detox")
-        if (isBypass) {
-            com.personal.friday.detox.FridayDetoxManager.resetDetoxState(context)
-            return ActionResult(
-                success = true,
-                ttsMessage = "Sir, Detox bypass ho gaya hai. Instagram unlock kar diya gaya hai.",
-                whisperMessage = "Detox unlocked"
-            )
+        return when (val intent = DetoxIntent.parse(query) ?: return null) {
+            DetoxIntent.Unlock -> {
+                FridayDetoxManager.resetDetoxState(context)
+                ActionResult(true, "Sir, detox unlock kar diya hai.", "Detox unlocked")
+            }
+            DetoxIntent.Status -> FridayDetoxManager.statusSpeech(context).let { (speech, whisper) -> ActionResult(true, speech, whisper) }
+            is DetoxIntent.SetLimit -> setDetoxLimit(context, intent)
+            is DetoxIntent.Remove -> {
+                val (pkg, name) = findApp(context, intent.app) ?: return null
+                if (FridayDetoxManager.rules(context).none { it.pkg == pkg }) {
+                    return ActionResult(false, "Sir, $name detox me hai hi nahi.", "$name is not in detox")
+                }
+                FridayDetoxManager.removeRule(context, pkg)
+                ActionResult(true, "Sir, $name se detox hata diya.", "Detox removed from $name")
+            }
         }
+    }
 
-        // 2. Detox Status / Timer Query: "detox status", "detox time", "detox kitna bacha", "insta timer", "instagram kitna chalaya"
-        val isStatus = lower.contains("detox status") ||
-                lower.contains("detox time") ||
-                lower.contains("detox timer") ||
-                lower.contains("insta timer") ||
-                lower.contains("instagram timer") ||
-                lower.contains("detox kitna") ||
-                lower.contains("insta kitna bacha") ||
-                lower.contains("instagram kitna bacha")
-        if (isStatus) {
-            val (tts, whisper) = com.personal.friday.detox.FridayDetoxManager.getDetoxStatusSpeech(context)
-            return ActionResult(
-                success = true,
-                ttsMessage = tts,
-                whisperMessage = whisper
-            )
+    private fun setDetoxLimit(context: Context, intent: DetoxIntent.SetLimit): ActionResult {
+        val (pkg, name) = findApp(context, intent.app)
+            ?: return ActionResult(false, "Sir, ${intent.app} naam ki app nahi mili.", "App not found: ${intent.app}")
+        if (intent.minutes !in FridayDetoxManager.LIMIT_RANGE) {
+            return ActionResult(false, "Sir, 1 se 600 minute ke beech ka time boliye.", "1 to 600 minutes")
         }
+        if (FridayDetoxManager.isProtected(context, pkg)) {
+            return ActionResult(false, "Sir, $name ko lock karna theek nahi, phone hi nahi chalega.", "$name can't be locked")
+        }
+        FridayDetoxManager.setRule(context, pkg, intent.minutes)
+        val off = if (FridayDetoxManager.isDetoxEnabled(context)) "" else " Par detox abhi band hai, app se on kar lijiye."
+        return ActionResult(true, "Sir, $name pe ${intent.minutes} minute ka detox laga diya.$off", "$name, ${intent.minutes} min a day")
+    }
 
-        return null
+    /** Package and name of an installed app, from how Sir says it. */
+    private fun findApp(context: Context, spokenName: String): Pair<String, String>? {
+        val name = spokenName.lowercase().trim()
+        if (name.length < 2) return null
+        val known = KNOWN_APP_ALIASES[name]
+        if (known != null && context.packageManager.getLaunchIntentForPackage(known) != null) {
+            return known to FridayDetoxManager.appName(context, known)
+        }
+        return findInstalledAppPackage(context, name)
     }
 
     // --- TELEPHONY & CALL ACTIONS ---

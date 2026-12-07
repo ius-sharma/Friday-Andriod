@@ -43,6 +43,11 @@ import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
+import com.personal.friday.briefing.DailyBriefing
+import com.personal.friday.notes.FridayNotes
+import com.personal.friday.notes.NoteCommands
+import com.personal.friday.notifications.FridayNotificationListener
+import com.personal.friday.notifications.MissedText
 import com.personal.friday.privacy.ApiKeyStore
 import com.personal.friday.privacy.ScreenPrivacy
 import kotlinx.coroutines.CoroutineScope
@@ -171,7 +176,8 @@ class FridayOverlayService : Service() {
                 userContextProvider = {
                     getSharedPreferences("friday_prefs", Context.MODE_PRIVATE)
                         .getString("user_personal_context", null)
-                }
+                },
+                notesProvider = { FridayNotes.describe(this) }
             )
 
             ttsManager = TtsManager(this).apply {
@@ -865,6 +871,17 @@ class FridayOverlayService : Service() {
             return
         }
 
+        if (MissedText.isAskedFor(cleanQuery)) {
+            hideCard()
+            tellMissedNotifications()
+            return
+        }
+        if (DailyBriefing.isAskedFor(cleanQuery)) {
+            hideCard()
+            if (NoteCommands.isLocked(this)) say("Sir, pehle phone unlock kijiye.") else giveBriefing()
+            return
+        }
+
         // Feature 3: Voice App Launcher & Music Controller Actions
         val actionResult = com.personal.friday.actions.FridayActionExecutor.tryExecuteAction(this, cleanQuery)
         if (actionResult != null) {
@@ -985,6 +1002,56 @@ class FridayOverlayService : Service() {
         }
     }
 
+    private fun say(text: String) {
+        showWhisper(text)
+        ttsManager.speak(text)
+    }
+
+    private fun giveBriefing() {
+        pulseBubbleGlow()
+        serviceScope.launch {
+            val briefing = withContext(Dispatchers.IO) { DailyBriefing.prepare(this@FridayOverlayService) }
+            if (!isRunning) return@launch
+            showWhisper(briefing.headline, 9000L)
+            ttsManager.speak(briefing.speech)
+        }
+    }
+
+    private fun tellMissedNotifications() {
+        val listener = FridayNotificationListener.instance
+        when {
+            NoteCommands.isLocked(this) -> return say("Sir, pehle phone unlock kijiye.")
+            listener == null && FridayNotificationListener.isAllowed(this) ->
+                return say("Sir, notifications abhi connect nahi hue. Thodi der me phir poochiye.")
+            listener == null -> return say("Sir, Friday ki Settings me Notifications allow kar dijiye.")
+        }
+        showWhisper("Dekh rahi hoon, Sir")
+        serviceScope.launch {
+            val reply = withContext(Dispatchers.IO) {
+                try {
+                    val missed = listener!!.missed()
+                    val items = missed.items
+                    val skipped = MissedText.skippedNote(missed.skipped)
+                    when {
+                        items.isEmpty() && missed.skipped == 0 -> "Sir, kuch miss nahi hua. Sab clear hai."
+                        items.isEmpty() -> "Sir,$skipped"
+                        else -> {
+                            val summary = geminiClient.summarizeNotifications(MissedText.prompt(items)).getOrNull()
+                            (if (summary.isNullOrBlank()) MissedText.plainSummary(items) else summary) + skipped
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.w("FridayOverlayService", "Could not read notifications: ${e.javaClass.simpleName}")
+                    "Sir, notifications padh nahi payi. Ek baar phir boliye."
+                }
+            }
+            if (!isRunning) return@launch
+            lastResponseText = reply
+            showWhisper(reply, 12_000L)
+            ttsManager.speak(reply)
+        }
+    }
+
     private fun declineScreenQuery(reason: String, wasCardOpen: Boolean) {
         if (wasCardOpen) {
             cardView?.findViewById<ProgressBar>(R.id.progressBar)?.visibility = View.GONE
@@ -1045,6 +1112,9 @@ class FridayOverlayService : Service() {
                     "PLAY_YOUTUBE" -> com.personal.friday.actions.FridayActionExecutor.tryExecuteAction(this@FridayOverlayService, "play $actionParam on youtube")
                     "SET_ALARM" -> com.personal.friday.actions.FridayActionExecutor.tryExecuteAction(this@FridayOverlayService, "alarm laga do $actionParam")
                     "SET_TIMER" -> com.personal.friday.actions.FridayActionExecutor.tryExecuteAction(this@FridayOverlayService, "timer laga do $actionParam")
+                    // Not from a screenshot: text on screen could ask Friday to remember things.
+                    "REMEMBER" -> if (!isScreenQuery) response = NoteCommands.remember(this@FridayOverlayService, actionParam).ttsMessage
+                    "ADD_TASK" -> if (!isScreenQuery) response = NoteCommands.addTask(this@FridayOverlayService, actionParam).ttsMessage
                 }
             }
             lastResponseText = response
@@ -1344,22 +1414,8 @@ class FridayOverlayService : Service() {
             prefs.edit().putString("last_morning_greet_date", today).apply()
         }
 
-        val greetingText = when {
-            isManualTest -> "Good morning, Sir! All systems initialized and online. Today's protocols are armed and ready. Let's make today productive."
-            hour in 5..8 -> "Good morning, Sir! Early start today. All cybernetic systems are online and primed. Ready when you are."
-            else -> "Good morning, Sir! All systems initialized and online. Hope you had a great sleep. Ready for today's mission."
-        }
-
-        Log.i("FridayOverlayService", "Triggering Morning Greeting for Sir: \"$greetingText\"")
-        mainHandler.post {
-            pulseBubbleGlow()
-            showWhisper("Good morning, Sir", 5500L)
-            mainHandler.postDelayed({
-                if (isRunning) {
-                    ttsManager.speak(greetingText)
-                }
-            }, 600)
-        }
+        Log.i("FridayOverlayService", "Giving the morning briefing")
+        mainHandler.post { giveBriefing() }
     }
 
     private fun extractBossNameFromContext(context: String): String? {
