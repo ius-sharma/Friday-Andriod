@@ -43,6 +43,8 @@ import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
+import com.personal.friday.privacy.ApiKeyStore
+import com.personal.friday.privacy.ScreenPrivacy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -164,8 +166,7 @@ class FridayOverlayService : Service() {
 
             geminiClient = GeminiApiClient(
                 apiKeyProvider = {
-                    getSharedPreferences("friday_prefs", Context.MODE_PRIVATE)
-                        .getString("gemini_api_key", null)
+                    ApiKeyStore.get(this)
                 },
                 userContextProvider = {
                     getSharedPreferences("friday_prefs", Context.MODE_PRIVATE)
@@ -342,7 +343,7 @@ class FridayOverlayService : Service() {
                                 val mediaProjection: MediaProjection? = projectionManager.getMediaProjection(resultCode, data)
                                 if (mediaProjection != null) {
                                     screenCaptureManager?.release()
-                                    screenCaptureManager = ScreenCaptureManager(this, mediaProjection)
+                                    screenCaptureManager = ScreenCaptureManager(this, mediaProjection, ::onScreenCaptureStopped)
                                     hasScreenCapture = true
                                     Log.i("FridayOverlayService", "ScreenCaptureManager initialized successfully! E.D.I.T.H. ARMED.")
                                     showWhisper("Edith is watching, Sir", 4000L)
@@ -382,6 +383,27 @@ class FridayOverlayService : Service() {
         }
         return START_STICKY
     }
+
+    /** Android, the status bar chip or the lock screen ended the capture session. */
+    private fun onScreenCaptureStopped(stopped: ScreenCaptureManager) {
+        // A session that was already replaced also reports here; only the current one matters.
+        if (screenCaptureManager !== stopped) return
+        screenCaptureManager = null
+        hasScreenCapture = false
+        stopped.release()
+        Log.i("FridayOverlayService", "Screen capture ended")
+        val isScreenOn = (getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive == true
+        if (isRunning && isScreenOn) showWhisper("Screen capture band ho gaya, Sir", 4000L)
+    }
+
+    /** Unknown screens count as personal, so Edith never looks at something nobody could check. */
+    private fun screenPrivacy(): ScreenPrivacy.Level {
+        FridayAccessibilityService.instance?.let { return it.screenPrivacy() ?: ScreenPrivacy.Level.PERSONAL }
+        val pkg = getForegroundAppPackage() ?: return ScreenPrivacy.Level.PERSONAL
+        return ScreenPrivacy.ofPackage(this, pkg)
+    }
+
+    private fun isScreenOpenToEdith() = screenPrivacy() == ScreenPrivacy.Level.OPEN
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -866,7 +888,13 @@ class FridayOverlayService : Service() {
         setMicActive(false)
         speechManager.stopListening()
 
-        val isScreenQuery = isScreenAnalysisRequested(cleanQuery)
+        val hasCapture = screenCaptureManager != null
+        val mentionsScreen = cleanQuery.isBlank() || Regex("""\b(?:screen|display)\b""", RegexOption.IGNORE_CASE).containsMatchIn(cleanQuery)
+        if (!hasCapture && mentionsScreen && isScreenAnalysisRequested(cleanQuery)) {
+            declineScreenQuery("Sir, screen capture band hai. Friday app khol ke allow kar dijiye.", wasCardOpen)
+            return
+        }
+        val isScreenQuery = hasCapture && isScreenAnalysisRequested(cleanQuery)
 
         if (isScreenQuery) {
             // === SCREEN ANALYSIS PATH ===
@@ -902,6 +930,14 @@ class FridayOverlayService : Service() {
                         } else {
                             showWhisper("Looking at the screen, Sir")
                         }
+                    }
+
+                    if (screenPrivacy() == ScreenPrivacy.Level.SECRET) {
+                        bitmap?.recycle()
+                        withContext(Dispatchers.Main) {
+                            declineScreenQuery("Sir, ye private screen hai. Isko main Gemini ko nahi bhejungi.", wasCardOpen)
+                        }
+                        return@launch
                     }
 
                     // Analyze the clean screen with Gemini
@@ -947,6 +983,16 @@ class FridayOverlayService : Service() {
                 }
             }
         }
+    }
+
+    private fun declineScreenQuery(reason: String, wasCardOpen: Boolean) {
+        if (wasCardOpen) {
+            cardView?.findViewById<ProgressBar>(R.id.progressBar)?.visibility = View.GONE
+            cardView?.findViewById<TextView>(R.id.tvResponseContent)?.text = reason
+        } else {
+            showWhisper(reason)
+        }
+        ttsManager.speak(reason)
     }
 
     private fun isScreenAnalysisRequested(query: String): Boolean {
@@ -1140,15 +1186,16 @@ class FridayOverlayService : Service() {
                 }
 
                 // --- AUTONOMOUS SENTRY SCREEN INSPECTION ---
-                // Operates on ALL apps (including Reels, Shorts, Chrome, Games, Code, Notes) except Home Screen
+                // Operates on all apps except the home screen and anything ScreenPrivacy marks as private
                 var hasChanged = false
                 val now = System.currentTimeMillis()
-                if (isOverwatchEnabled && !isCardVisible && now >= overwatchCooldownUntil && !isUserOnHomeScreen()) {
+                if (isOverwatchEnabled && !isCardVisible && now >= overwatchCooldownUntil && !isUserOnHomeScreen() && isScreenOpenToEdith()) {
                     val captureManager = screenCaptureManager
                     if (captureManager != null) {
-                        val bitmap = captureManager.captureScreen()
+                        val bitmap = captureManager.captureFreshScreen()
                         if (bitmap != null) {
-                            hasChanged = hasScreenChangedSignificantly(bitmap)
+                            // Checked again because the user may have switched apps during the capture.
+                            hasChanged = isScreenOpenToEdith() && hasScreenChangedSignificantly(bitmap)
                             if (hasChanged) {
                                 Log.d("FridayOverwatch", "Screen content changed. Running Sentry AI scan on $foregroundPkg...")
                                 val result = geminiClient.analyzeOverwatchScreen(bitmap, foregroundPkg ?: "")
@@ -1824,14 +1871,14 @@ class FridayOverlayService : Service() {
         val a11y = com.personal.friday.FridayAccessibilityService.instance ?: return
         val (activePkg, summary) = a11y.extractActiveScreenSummary()
         val targetPkg = if (activePkg.isNotBlank()) activePkg else pkg
-        if (targetPkg.isBlank() || isUserOnHomeScreen()) return
+        if (targetPkg.isBlank() || isUserOnHomeScreen() || !isScreenOpenToEdith()) return
 
         val combined = "$targetPkg: $summary"
         if (combined == lastObservedScreenSummary || summary.length < 4) {
             return
         }
         lastObservedScreenSummary = combined
-        Log.i("FridayOverwatch", "Accessibility Sentry triggered for: $combined")
+        Log.i("FridayOverwatch", "Accessibility Sentry triggered for: $targetPkg")
 
         val remark = generateAppAwareRemark(targetPkg, summary)
         if (!remark.isNullOrBlank()) {
@@ -1866,6 +1913,7 @@ class FridayOverlayService : Service() {
             if (curr != lower && !curr.contains(lower) && !lower.contains(curr)) return@launch
 
             val (_, screenSummary) = com.personal.friday.FridayAccessibilityService.instance?.extractActiveScreenSummary() ?: Pair(lower, "")
+            if (!isScreenOpenToEdith()) return@launch
             val remark = generateAppAwareRemark(lower, screenSummary)
             if (!remark.isNullOrBlank()) {
                 withContext(Dispatchers.Main) {
@@ -1880,8 +1928,7 @@ class FridayOverlayService : Service() {
 
     private suspend fun generateAppAwareRemark(pkg: String, screenSummary: String = ""): String? {
         val appName = getFriendlyAppName(pkg)
-        val apiKey = getSharedPreferences("friday_prefs", Context.MODE_PRIVATE).getString("gemini_api_key", null)
-        if (!apiKey.isNullOrBlank()) {
+        if (ApiKeyStore.hasKey(this)) {
             val contentDetails = if (screenSummary.isNotBlank()) " Visible on screen: '$screenSummary'." else ""
             val prompt = "Sir is currently using $appName ($pkg).$contentDetails Give a witty, sharp, loyal 1-sentence Stark AI tactical remark or observation in natural Hinglish (max 18 words). Address him strictly as 'Sir'. If mundane or blank, reply PASS."
             val res = geminiClient.generateQuickTextRemark(prompt)

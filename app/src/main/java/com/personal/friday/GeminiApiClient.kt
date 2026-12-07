@@ -148,9 +148,10 @@ class GeminiApiClient(
             val mediaType = "application/json; charset=utf-8".toMediaType()
 
             for (model in candidateModels) {
-                val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
+                val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
                 val request = Request.Builder()
                     .url(url)
+                    .header("x-goog-api-key", apiKey)
                     .post(bodyJson.toRequestBody(mediaType))
                     .build()
 
@@ -221,9 +222,10 @@ class GeminiApiClient(
             val mediaType = "application/json; charset=utf-8".toMediaType()
 
             for (model in candidateModels) {
-                val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
+                val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
                 val request = Request.Builder()
                     .url(url)
+                    .header("x-goog-api-key", apiKey)
                     .post(bodyJson.toRequestBody(mediaType))
                     .build()
 
@@ -303,9 +305,10 @@ class GeminiApiClient(
             // Attempt candidates in order (handles 503 / 429 / 404 gracefully)
             for (model in candidateModels) {
                 Log.d("GeminiApiClient", "Attempting model: $model")
-                val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
+                val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
                 val request = Request.Builder()
                     .url(url)
+                    .header("x-goog-api-key", apiKey)
                     .post(bodyJson.toRequestBody(mediaType))
                     .build()
 
@@ -403,9 +406,9 @@ class GeminiApiClient(
 
             for (model in candidateModels) {
                 try {
-                    val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
+                    val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
                     val requestBody = requestJson.toString().toRequestBody("application/json".toMediaType())
-                    val request = Request.Builder().url(url).post(requestBody).build()
+                    val request = Request.Builder().url(url).header("x-goog-api-key", apiKey).post(requestBody).build()
 
                     val response = client.newCall(request).execute()
                     if (response.isSuccessful) {

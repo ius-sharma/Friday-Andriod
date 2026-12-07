@@ -29,7 +29,7 @@
             style="@style/Friday.Text.Caption"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Edith sends what is on screen to Gemini, so pause it before opening banking or private apps"
+            android:text="Edith sends what is on screen to Gemini. It stays out of banking, UPI, chat, mail and photo apps"
             android:layout_marginHorizontal="20dp"
             android:layout_marginTop="8dp"
             android:layout_marginBottom="16dp"

@@ -14,6 +14,7 @@ import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import com.personal.friday.privacy.ScreenPrivacy
 import java.util.Locale
 
 class FridayAccessibilityService : AccessibilityService() {
@@ -720,6 +721,22 @@ class FridayAccessibilityService : AccessibilityService() {
     /**
      * Extracts active screen content summary for Sentry AI inspection (works without MediaProjection)
      */
+    /** The most private thing visible right now, across split screen and the notification shade. Null if unknown. */
+    fun screenPrivacy(): ScreenPrivacy.Level? {
+        return try {
+            val roots = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }.mapNotNull { it.root } +
+                listOfNotNull(rootInActiveWindow)
+            roots.filter { it.packageName != null && it.packageName != packageName }
+                .maxOfOrNull { root ->
+                    val app = ScreenPrivacy.ofPackage(this, root.packageName.toString())
+                    if (app == ScreenPrivacy.Level.SECRET) app else maxOf(app, ScreenPrivacy.ofContent(root))
+                }
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not check screen privacy: ${e.message}")
+            null
+        }
+    }
+
     fun extractActiveScreenSummary(): Pair<String, String> {
         val activePkg = currentForegroundPackage ?: rootInActiveWindow?.packageName?.toString() ?: ""
         if (activePkg.isBlank() || activePkg == packageName || activePkg.startsWith("com.personal.friday")) {

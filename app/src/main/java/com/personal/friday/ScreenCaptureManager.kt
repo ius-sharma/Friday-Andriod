@@ -14,12 +14,13 @@ import android.view.WindowManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import java.nio.ByteBuffer
 
 class ScreenCaptureManager(
     private val context: Context,
-    private val mediaProjection: MediaProjection
+    private val mediaProjection: MediaProjection,
+    private val onStopped: (ScreenCaptureManager) -> Unit
 ) {
+    private val readerLock = Any()
     private var imageReader: ImageReader? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var screenWidth = 720
@@ -47,6 +48,7 @@ class ScreenCaptureManager(
             mediaProjection.registerCallback(object : MediaProjection.Callback() {
                 override fun onStop() {
                     android.util.Log.i("ScreenCaptureManager", "MediaProjection session ended")
+                    onStopped(this@ScreenCaptureManager)
                 }
             }, android.os.Handler(android.os.Looper.getMainLooper()))
         } catch (e: Exception) {
@@ -66,7 +68,16 @@ class ScreenCaptureManager(
         )
     }
 
-    fun drainBuffer() {
+    /**
+     * Takes a picture of what is on screen now. Frames nobody collected stay queued, so without
+     * draining first this could return an app the user has already left.
+     */
+    suspend fun captureFreshScreen(): Bitmap? {
+        drainBuffer()
+        return captureScreen()
+    }
+
+    fun drainBuffer() = synchronized(readerLock) {
         try {
             var image: Image?
             do {
@@ -79,47 +90,38 @@ class ScreenCaptureManager(
     suspend fun captureScreen(): Bitmap? = withContext(Dispatchers.IO) {
         // Wait brief frame time to ensure VirtualDisplay rendered current frame
         delay(120)
-
-        var image: Image? = null
-        try {
-            image = imageReader?.acquireLatestImage()
-            if (image == null) {
-                // Try one more quick retry
-                delay(100)
-                image = imageReader?.acquireLatestImage()
-            }
-            if (image == null) return@withContext null
-
-            val planes = image.planes
-            val buffer: ByteBuffer = planes[0].buffer
-            val pixelStride = planes[0].pixelStride
-            val rowStride = planes[0].rowStride
-            val rowPadding = rowStride - pixelStride * screenWidth
-
-            val bitmap = Bitmap.createBitmap(
-                screenWidth + rowPadding / pixelStride,
-                screenHeight,
-                Bitmap.Config.ARGB_8888
-            )
-            bitmap.copyPixelsFromBuffer(buffer)
-
-            // Crop out padding if present
-            if (rowPadding != 0) {
-                val cleanBitmap = Bitmap.createBitmap(bitmap, 0, 0, screenWidth, screenHeight)
-                bitmap.recycle()
-                return@withContext cleanBitmap
-            }
-
-            return@withContext bitmap
-        } catch (e: Exception) {
-            e.printStackTrace()
-            return@withContext null
-        } finally {
-            image?.close()
+        copyLatestFrame() ?: run {
+            delay(100)
+            copyLatestFrame()
         }
     }
 
-    fun release() {
+    /** Holds the lock while copying: closing the reader under a frame being read crashes the app. */
+    private fun copyLatestFrame(): Bitmap? = synchronized(readerLock) {
+        try {
+            imageReader?.acquireLatestImage()?.use { image ->
+                val plane = image.planes[0]
+                val rowPadding = plane.rowStride - plane.pixelStride * screenWidth
+                val bitmap = Bitmap.createBitmap(
+                    screenWidth + rowPadding / plane.pixelStride,
+                    screenHeight,
+                    Bitmap.Config.ARGB_8888
+                )
+                bitmap.copyPixelsFromBuffer(plane.buffer)
+                if (rowPadding == 0) return@use bitmap
+
+                // Crop out padding
+                val cleanBitmap = Bitmap.createBitmap(bitmap, 0, 0, screenWidth, screenHeight)
+                bitmap.recycle()
+                cleanBitmap
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("ScreenCaptureManager", "Could not read the screen", e)
+            null
+        }
+    }
+
+    fun release() = synchronized(readerLock) {
         try {
             virtualDisplay?.release()
             virtualDisplay = null
@@ -127,7 +129,7 @@ class ScreenCaptureManager(
             imageReader = null
             mediaProjection.stop()
         } catch (e: Exception) {
-            e.printStackTrace()
+            android.util.Log.w("ScreenCaptureManager", "Error releasing screen capture", e)
         }
     }
 }

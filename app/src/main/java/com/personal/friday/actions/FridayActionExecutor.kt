@@ -112,27 +112,7 @@ object FridayActionExecutor {
     // --- WEATHER & METEOROLOGICAL TELEMETRY ---
 
     private fun tryExecuteWeather(context: Context, query: String): ActionResult? {
-        val lower = query.lowercase().trim()
-
-        // Exclude educational / explanatory queries so Gemini can explain them
-        if (lower.contains("kya hota") || lower.contains("explain") || lower.contains("meaning") || lower.contains("definition")) {
-            return null
-        }
-
-        val isWeatherQuery = lower.contains("weather") ||
-                lower.contains("mausam") ||
-                lower.contains("temperature") ||
-                lower.contains("temprature") ||
-                lower.contains("temp") ||
-                lower.contains("taapman") ||
-                lower.contains("tapman") ||
-                lower.contains("barish") ||
-                lower.contains("baarish") ||
-                lower.contains("rain") ||
-                lower.contains("climate") ||
-                lower.contains("forecast")
-
-        if (!isWeatherQuery) return null
+        if (!WeatherIntent.matches(query)) return null
 
         try {
             // Trigger fresh background sync so Open-Meteo cache stays up to date

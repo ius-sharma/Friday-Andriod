@@ -154,9 +154,10 @@ Friday/
 F.R.I.D.A.Y. was engineered with strict user privacy as a foundational principle:
 
 1. **Zero Audio Leaks**: Audio recorded by the wake-word listener is processed locally in RAM via Sherpa-ONNX and never sent to external servers.
-2. **Encrypted Local Storage**: Your Gemini API Key is stored exclusively within private, sandboxed `SharedPreferences` on your device.
-3. **Opt-in Screen Streaming**: The screen projection is only active when explicitly authorized through Android's system `MediaProjection` prompt.
-4. **No Third-Party Trackers**: No third-party tracking, advertising SDKs, or external telemetry libraries are included.
+2. **Encrypted API Key**: Your Gemini API Key is encrypted with a key held in the Android Keystore, and app data is excluded from backups.
+3. **Private Screens Stay Private**: E.D.I.T.H. skips known banking, UPI, chat, mail and photo apps, and screens with a password field. Banking, UPI and password screens are refused even when you ask.
+4. **Opt-in Screen Streaming**: The screen projection is only active when explicitly authorized through Android's system `MediaProjection` prompt.
+5. **No Third-Party Trackers**: No third-party tracking, advertising SDKs, or external telemetry libraries are included.
 
 ---
 

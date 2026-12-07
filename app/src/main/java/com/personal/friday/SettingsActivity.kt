@@ -24,6 +24,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.personal.friday.detox.FridayDetoxManager
 import com.personal.friday.meals.FridayMealScheduler
 import com.personal.friday.meals.MealDialogueGenerator
+import com.personal.friday.privacy.ApiKeyStore
 import java.util.Calendar
 import java.util.Locale
 
@@ -155,7 +156,7 @@ class SettingsActivity : AppCompatActivity() {
             if (isOn(FridayMealScheduler.PREF_MEAL_ENABLED)) MEALS.joinToString("  ") { mealTime(it) } else "Off"
 
         rowApiKey.state =
-            if (prefs.getString("gemini_api_key", "").isNullOrBlank()) "Not set, Friday can't answer without it" else "Saved"
+            if (!ApiKeyStore.hasKey(this)) "Not set, Friday can't answer without it" else "Saved, encrypted"
 
         rowProfile.state = prefs.getString("user_personal_context", "").orEmpty()
             .lines().firstOrNull { it.isNotBlank() } ?: "Tell Friday about your goals and tone"
@@ -275,15 +276,17 @@ class SettingsActivity : AppCompatActivity() {
     private fun showApiKeySheet() {
         val (dialog, sheet) = openSheet(R.layout.sheet_api_key)
         val etApiKey = sheet.findViewById<EditText>(R.id.etApiKeySheet)
-        etApiKey.setText(prefs.getString("gemini_api_key", ""))
+        if (ApiKeyStore.hasKey(this)) etApiKey.hint = "Saved. Paste a new key to replace it"
         sheet.findViewById<View>(R.id.btnSaveApiKeySheet).setOnClickListener {
             val key = etApiKey.text.toString().trim()
-            if (key.isEmpty()) {
-                toast("Paste a key first, Sir")
-            } else {
-                prefs.edit().putString("gemini_api_key", key).apply()
-                toast("Key saved, Sir")
-                dialog.dismiss()
+            when {
+                // A key is plain letters, digits and a few symbols; anything else is a bad paste.
+                key.isEmpty() || key.any { it !in '!'..'~' } -> toast("Paste a valid key, Sir")
+                ApiKeyStore.save(this, key) -> {
+                    toast("Key saved, Sir")
+                    dialog.dismiss()
+                }
+                else -> toast("This phone could not encrypt the key, so it was not saved")
             }
         }
     }
