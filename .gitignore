@@ -47,3 +47,6 @@ personal_context.json
 *.private.json
 app/src/main/assets/user_context.json
 *.user_profile.txt
+
+# Friday's recorded voice lines (local only, the app works without them)
+app/src/main/res/raw/voice_*

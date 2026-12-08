@@ -48,6 +48,14 @@
             android:layout_marginHorizontal="20dp"
             android:background="@color/friday_line" />
         <include
+            android:id="@+id/rowPhoneVoice"
+            layout="@layout/item_permission_row" />
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginHorizontal="20dp"
+            android:background="@color/friday_line" />
+        <include
             android:id="@+id/rowMorning"
             layout="@layout/item_system_row" />
         <View

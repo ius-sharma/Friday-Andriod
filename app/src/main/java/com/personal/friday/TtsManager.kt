@@ -13,6 +13,7 @@ class TtsManager(context: Context) {
     private var tts: TextToSpeech? = null
     private var isInitialized = false
     private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences("friday_prefs", Context.MODE_PRIVATE)
     private val mainHandler = Handler(Looper.getMainLooper())
 
     var onSpeakingListener: ((Boolean) -> Unit)? = null
@@ -28,7 +29,7 @@ class TtsManager(context: Context) {
         // Explicitly initialize with Google Speech Services (Google TTS) for natural human voice
         tts = TextToSpeech(appContext, { status ->
             if (status == TextToSpeech.SUCCESS) {
-                configureBestVoice()
+                configureVoice()
                 setupUtteranceListener()
                 isInitialized = true
                 onReadyListener?.invoke()
@@ -42,7 +43,7 @@ class TtsManager(context: Context) {
     private fun fallbackInit() {
         tts = TextToSpeech(appContext) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                configureBestVoice()
+                configureVoice()
                 setupUtteranceListener()
                 isInitialized = true
                 onReadyListener?.invoke()
@@ -75,62 +76,44 @@ class TtsManager(context: Context) {
         }
     }
 
-    private fun configureBestVoice() {
+    private fun configureVoice() {
+        val engine = tts ?: return
         try {
-            val engine = tts ?: return
-
-            // Look for Google's natural network voices (Hinglish/English friendly)
-            val allVoices = engine.voices ?: emptySet()
-            
-            // Specifically target FEMALE voices only (avoiding hid, hie, hib, end, male)
-            val femaleKeywords = listOf("hia", "hic", "enc", "enf", "cfl", "female", "sfg", "rjs")
-            val maleKeywords = listOf("hid", "hie", "hib", "end", "enb", "male")
-
-            // Priority 1: High quality Hindi / Indian English FEMALE voice
-            var selectedVoice: Voice? = allVoices.firstOrNull { voice ->
-                val name = voice.name.lowercase(Locale.ROOT)
-                val lang = voice.locale.language.lowercase(Locale.ROOT)
-                val isMale = maleKeywords.any { name.contains(it) }
-                val isFemale = femaleKeywords.any { name.contains(it) }
-                (lang == "hi" || voice.locale.country.equals("IN", ignoreCase = true)) && isFemale && !isMale
-            }
-
-            // Priority 2: Any English/Hindi voice guaranteed not male
-            if (selectedVoice == null) {
-                selectedVoice = allVoices.firstOrNull { voice ->
-                    val name = voice.name.lowercase(Locale.ROOT)
-                    val isMale = maleKeywords.any { name.contains(it) }
-                    val isFemale = femaleKeywords.any { name.contains(it) }
-                    isFemale && !isMale
-                }
-            }
-
-            // Priority 3: Hindi voice without male indicators
-            if (selectedVoice == null) {
-                selectedVoice = allVoices.firstOrNull { voice ->
-                    val name = voice.name.lowercase(Locale.ROOT)
-                    voice.locale.language.equals("hi", ignoreCase = true) && !maleKeywords.any { name.contains(it) }
-                }
-            }
-
-            if (selectedVoice != null) {
-                engine.voice = selectedVoice
-                Log.d("TtsManager", "Selected F.R.I.D.A.Y. Female Voice: ${selectedVoice.name} (${selectedVoice.locale})")
-            } else {
-                val hiResult = engine.setLanguage(Locale("hi", "IN"))
-                if (hiResult == TextToSpeech.LANG_MISSING_DATA || hiResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    engine.language = Locale("en", "IN")
-                }
-            }
-
-            // F.R.I.D.A.Y. Female tone (pitch 1.14f gives a crisp, pleasant female frequency)
-            engine.setPitch(1.14f)
-            engine.setSpeechRate(1.02f)
-
+            val saved = prefs.getString(PREF_VOICE, null)
+            val voice = voices().let { all -> all.find { it.name == saved } ?: all.firstOrNull() }
+            if (voice != null) engine.voice = voice else engine.language = Locale("hi", "IN")
+            // Close to the calm recorded voice.
+            engine.setPitch(1.0f)
+            engine.setSpeechRate(0.97f)
         } catch (e: Exception) {
             Log.e("TtsManager", "Error configuring voice", e)
-            tts?.language = Locale.ENGLISH
+            engine.language = Locale.ENGLISH
         }
+        // The engine plays the recording whenever it is asked for exactly this line.
+        VoiceLines.find(appContext).forEach { (line, recording) -> engine.addSpeech(line, appContext.packageName, recording) }
+    }
+
+    /**
+     * Indian voices that are on this phone, best first. Voices that need the network are left out,
+     * because what Friday reads aloud can be private.
+     */
+    fun voices(): List<Voice> = try {
+        tts?.voices.orEmpty()
+            .filter { it.locale.country.equals("IN", ignoreCase = true) && it.locale.language in setOf("hi", "en") }
+            .filter { !it.isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() }
+            .sortedWith(
+                compareBy<Voice> { voice -> FEMALE.none { it in voice.name.lowercase(Locale.ROOT) } }
+                    .thenBy { it.locale.language != "hi" }.thenByDescending { it.quality }.thenBy { it.name }
+            )
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    fun currentVoice(): String? = tts?.voice?.name
+
+    fun chooseVoice(name: String) {
+        prefs.edit().putString(PREF_VOICE, name).apply()
+        configureVoice()
     }
 
     fun speak(text: String, queueMode: Int = TextToSpeech.QUEUE_FLUSH) {
@@ -179,5 +162,12 @@ class TtsManager(context: Context) {
         tts = null
         isInitialized = false
         mainHandler.post { onSpeakingListener?.invoke(false) }
+    }
+
+    private companion object {
+        const val PREF_VOICE = "tts_voice"
+
+        /** How Google names its female Indian voices. */
+        val FEMALE = listOf("-hia-", "-hic-", "-ena-", "-enc-", "female")
     }
 }

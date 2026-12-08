@@ -15,7 +15,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.speech.tts.TextToSpeech
 import android.view.View
 import android.widget.Button
 import android.widget.ImageButton
@@ -58,8 +57,7 @@ class MainActivity : AppCompatActivity() {
 
     private var selectedLayer: Int? = null
     private var isServiceRunning = false
-    private var tts: TextToSpeech? = null
-    private var isTtsReady = false
+    private val tts by lazy { TtsManager(this) }
 
     private val telemetryHandler = Handler(Looper.getMainLooper())
     private val telemetryRunnable = object : Runnable {
@@ -144,8 +142,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        tts?.stop()
-        tts?.shutdown()
+        tts.release()
     }
 
     private fun initViews() {
@@ -275,7 +272,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun speak(text: String) {
-        if (isTtsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "home")
+        tts.speak(text)
     }
 
     private fun togglePref(key: String): Boolean {
@@ -312,12 +309,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun initTts() {
-        tts = TextToSpeech(this) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale.US
-                isTtsReady = true
-            }
-        }
+        tts // connects now, so the first line is not lost
     }
 
     private fun updateDynamicGreeting() {

@@ -284,10 +284,31 @@ class SettingsActivity : AppCompatActivity() {
             { isOn(NightRecap.PREF_ENABLED) }) { on ->
             savePref(NightRecap.PREF_ENABLED, on)
         }
+        bindPhoneVoice(sheet.findViewById(R.id.rowPhoneVoice))
         bindRecapTime(sheet.findViewById(R.id.rowRecapTime))
         sheet.findViewById<View>(R.id.btnTestMorning).setOnClickListener {
             val service = FridayOverlayService.instance
             if (service != null) service.checkAndTriggerMorningGreeting(isManualTest = true) else toast("Start Friday first, Sir")
+        }
+    }
+
+    /** For everything that is not recorded. Picking a voice plays it, and the list stays open to compare. */
+    private fun bindPhoneVoice(row: View) {
+        row.findViewById<TextView>(R.id.tvPermissionName).text = "Voice for other lines"
+        row.findViewById<TextView>(R.id.tvPermissionState).text = "Choose"
+        row.setOnClickListener {
+            val tts = FridayOverlayService.instance?.ttsManager ?: return@setOnClickListener toast("Start Friday first, Sir")
+            val voices = tts.voices()
+            if (voices.isEmpty()) return@setOnClickListener toast("No Indian voices on this phone")
+            val names = voices.mapIndexed { i, voice -> "${if (voice.locale.language == "hi") "Hindi" else "English"} ${i + 1}" }
+            AlertDialog.Builder(this)
+                .setTitle("Voice for other lines")
+                .setSingleChoiceItems(names.toTypedArray(), voices.indexOfFirst { it.name == tts.currentVoice() }) { _, i ->
+                    tts.chooseVoice(voices[i].name)
+                    tts.speak("Sir, Rahul ka message aaya hai. Kal 5 baje milna hai.")
+                }
+                .setPositiveButton("Done", null)
+                .show()
         }
     }
 

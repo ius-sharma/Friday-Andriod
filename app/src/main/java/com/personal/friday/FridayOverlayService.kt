@@ -373,12 +373,12 @@ class FridayOverlayService : Service() {
         showWhisper("Listening, Sir")
 
         ttsManager.speak("Yes Sir?")
-        // Wait 750ms so TTS finishes speaking "Yes Sir?" before SpeechRecognizer opens mic
+        // Wait until "Yes Sir?" is over, so the microphone does not hear it
         handler.postDelayed({
             if (isRunning) {
                 speechManager.startListening()
             }
-        }, 750)
+        }, 1100)
     }
 
     internal fun listen() {
